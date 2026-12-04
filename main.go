@@ -34,6 +34,8 @@ func main() {
 	serve := flag.String("serve", "", "serve a read-only web status page on this address (e.g. :8080) instead of the TUI")
 	refresh := flag.Duration("refresh", time.Minute, "--serve: how often to re-read the repo and the cluster")
 	latestEvery := flag.Duration("latest-every", 30*time.Minute, "--serve: how often to look up the latest chart and K3s versions")
+	accessLogOn := flag.Bool("access-log", true, "--serve: log every request (except /healthz) to stdout in the Apache Combined Log Format")
+	trustProxy := flag.Bool("trust-proxy", false, "--serve: take the client address from the last X-Forwarded-For entry (set it only behind a proxy such as Traefik)")
 	forgejo := flag.String("forgejo", "", "--serve: read the helm.yaml files from this Forgejo / Gitea (base URL) instead of a local repo; token in $"+EnvForgejoToken)
 	forgejoRepo := flag.String("forgejo-repo", "", "--forgejo: repository owner/name")
 	forgejoRef := flag.String("forgejo-ref", "main", "--forgejo: branch, tag or commit")
@@ -61,7 +63,7 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-		if err := Serve("", src, *serve, *refresh, *latestEvery); err != nil {
+		if err := Serve("", src, *serve, ServeOptions{Refresh: *refresh, LatestEvery: *latestEvery, AccessLog: *accessLogOn, TrustProxy: *trustProxy}); err != nil {
 			fail(err)
 		}
 		return
@@ -85,7 +87,7 @@ func main() {
 	}
 
 	if *serve != "" {
-		if err := Serve(abs, nil, *serve, *refresh, *latestEvery); err != nil {
+		if err := Serve(abs, nil, *serve, ServeOptions{Refresh: *refresh, LatestEvery: *latestEvery, AccessLog: *accessLogOn, TrustProxy: *trustProxy}); err != nil {
 			fail(err)
 		}
 		return

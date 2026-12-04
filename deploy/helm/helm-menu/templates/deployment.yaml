@@ -44,6 +44,8 @@ spec:
             - --serve=:{{ .Values.serve.port }}
             - --refresh={{ .Values.serve.refresh }}
             - --latest-every={{ .Values.serve.latestEvery }}
+            - --access-log={{ .Values.serve.accessLog }}
+            - --trust-proxy={{ .Values.serve.trustProxy }}
           {{- if and .Values.forgejo.url .Values.forgejo.tokenSecret }}
           env:
             - name: HELM_MENU_FORGEJO_TOKEN

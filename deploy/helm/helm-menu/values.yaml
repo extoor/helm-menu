@@ -11,6 +11,9 @@ serve:
   port: 8080
   refresh: 1m          # re-read the repo and the cluster
   latestEvery: 30m     # look up the latest chart and K3s versions (network)
+  accessLog: true      # one line per request (Apache Combined Log Format) in the pod log; /healthz is not logged
+  # client address from the last X-Forwarded-For entry: right behind Traefik (the NetworkPolicy lets only Traefik in)
+  trustProxy: true
 
 # Where the <folder>/helm.yaml release descriptions come from: set forgejo.url (recommended for Forgejo / Gitea:
 # only the helm.yaml files are fetched through the API, one container) or git.repo (any Git server: git-sync).

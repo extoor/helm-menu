@@ -68,14 +68,26 @@ type server struct {
 
 // Serve runs the status page until the process is stopped. With src set, the release descriptions come from
 // the Forgejo API (synced before every refresh) instead of the local folder root.
-func Serve(root string, src *ForgejoSource, addr string, refresh, latestEvery time.Duration) error {
+// ServeOptions are the --serve settings besides the address and the source.
+type ServeOptions struct {
+	Refresh, LatestEvery time.Duration
+	AccessLog            bool // Combined Log Format lines on stdout
+	TrustProxy           bool // client address from X-Forwarded-For (a proxy in front, e.g. Traefik)
+}
+
+func Serve(root string, src *ForgejoSource, addr string, opt ServeOptions) error {
+	refresh, latestEvery := opt.Refresh, opt.LatestEvery
 	if src != nil {
 		root = src.Root()
 	}
 	helmJobs = 1 // one helm process at a time: the pod has a small memory limit
 	s := &server{root: root, src: src, refresh: refresh, latestEvery: latestEvery, latest: map[string]latestEntry{}}
 	go s.loop()
-	srv := &http.Server{Addr: addr, Handler: s.handler(),
+	handler := s.handler()
+	if opt.AccessLog {
+		handler = accessLog(handler, os.Stdout, opt.TrustProxy, time.Now)
+	}
+	srv := &http.Server{Addr: addr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
 	log.Printf("%s: serving %s on %s (refresh %s, latest versions every %s)", versionString(), root, addr, refresh, latestEvery)

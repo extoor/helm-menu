@@ -143,6 +143,8 @@ HELM_MENU_FORGEJO_TOKEN=<token> helm-menu --serve :8080 \
 |---|---|---|
 | `--refresh` | `1m` | перечитать репозиторий и кластер |
 | `--latest-every` | `30m` | узнать последние версии чартов и stable-канал K3s (сеть) |
+| `--access-log` | `true` | строка на каждый запрос в формате Apache Combined в stdout (`/healthz` не пишется) |
+| `--trust-proxy` | `false` | адрес клиента из последней записи `X-Forwarded-For`; только за прокси (Traefik) |
 | `--forgejo` | | базовый URL Forgejo / Gitea; токен (scope `read:repository`) в `HELM_MENU_FORGEJO_TOKEN` |
 | `--forgejo-repo` | | `owner/name` |
 | `--forgejo-ref` | `main` | ветка, тег или коммит |

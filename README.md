@@ -141,6 +141,8 @@ HELM_MENU_FORGEJO_TOKEN=<token> helm-menu --serve :8080 \
 |---|---|---|
 | `--refresh` | `1m` | re-read the repository and the cluster |
 | `--latest-every` | `30m` | look up the latest chart versions and the K3s stable channel (network) |
+| `--access-log` | `true` | one line per request in the Apache Combined Log Format on stdout (`/healthz` is not logged) |
+| `--trust-proxy` | `false` | client address from the last `X-Forwarded-For` entry; only behind a proxy (Traefik) |
 | `--forgejo` | | Forgejo / Gitea base URL; the token (scope `read:repository`) in `HELM_MENU_FORGEJO_TOKEN` |
 | `--forgejo-repo` | | `owner/name` |
 | `--forgejo-ref` | `main` | branch, tag or commit |

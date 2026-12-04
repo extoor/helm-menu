@@ -3,6 +3,15 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.13.0 — 2026-12-04
+
+- `--serve` access log in the Apache Combined Log Format on stdout (`--access-log`, on by default; `/healthz` is not
+  logged). Quotes, backslashes and control characters in the request line, Referer and User-Agent are escaped, so a
+  request cannot break or fake a log line. `--trust-proxy` takes the client address from the last `X-Forwarded-For`
+  entry (the one the proxy added).
+- Chart 0.2.0: `serve.accessLog` (true), `serve.trustProxy` (true: the pod sits behind Traefik, its NetworkPolicy lets
+  only Traefik in).
+
 ## 0.12.2 — 2026-12-04
 
 - `--serve` no longer runs out of memory in a small pod: one helm process at a time (`helm get manifest`, version
