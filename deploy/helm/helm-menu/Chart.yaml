@@ -1,0 +1,9 @@
+apiVersion: v2
+name: helm-menu
+description: Read-only web status page of a cluster's Helm releases (helm-menu --serve), with the release descriptions synced from Git
+type: application
+version: 0.1.0
+appVersion: "0.12.0"
+home: https://github.com/extoor/helm-menu
+sources:
+  - https://github.com/extoor/helm-menu

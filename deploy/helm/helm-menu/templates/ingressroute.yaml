@@ -1,0 +1,49 @@
+{{- if .Values.ingressRoute.enabled }}
+{{- $name := include "helm-menu.fullname" . }}
+{{- $svc := dict "name" $name "port" .Values.service.port }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}
+  labels: {{- include "helm-menu.labels" . | nindent 4 }}
+spec:
+  entryPoints: {{- toYaml .Values.ingressRoute.entryPoints | nindent 4 }}
+  routes:
+    - match: Host(`{{ .Values.ingressRoute.host }}`)
+      kind: Rule
+      services: [{{ toJson $svc }}]
+      {{- with .Values.ingressRoute.middlewares }}
+      middlewares: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  tls:
+    secretName: {{ .Values.ingressRoute.tls.secretName | default (printf "%s-tls" $name) }}
+{{- if .Values.ingressRoute.http.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-http
+  labels: {{- include "helm-menu.labels" . | nindent 4 }}
+spec:
+  entryPoints: {{- toYaml .Values.ingressRoute.http.entryPoints | nindent 4 }}
+  routes:
+    - match: Host(`{{ .Values.ingressRoute.host }}`)
+      kind: Rule
+      services: [{{ toJson $svc }}]
+      {{- with .Values.ingressRoute.http.middlewares }}
+      middlewares: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- if .Values.ingressRoute.tls.certManager.enabled }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  labels: {{- include "helm-menu.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.ingressRoute.tls.secretName | default (printf "%s-tls" $name) }}
+  dnsNames: [{{ .Values.ingressRoute.host | quote }}]
+  issuerRef: {{- toYaml .Values.ingressRoute.tls.certManager.issuerRef | nindent 4 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "helm-menu.fullname" . }}
+  labels: {{- include "helm-menu.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "helm-menu.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "helm-menu.selector" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "helm-menu.serviceAccount" . }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      {{- if not .Values.forgejo.url }}
+      initContainers:
+        {{- include "helm-menu.gitSync" (dict "ctx" . "name" "git-clone" "oneTime" true) | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: helm-menu
+          image: {{ include "helm-menu.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            {{- if .Values.forgejo.url }}
+            - --forgejo={{ .Values.forgejo.url }}
+            - --forgejo-repo={{ required "forgejo.repo (owner/name) is required" .Values.forgejo.repo }}
+            - --forgejo-ref={{ .Values.forgejo.ref }}
+            {{- with .Values.forgejo.path }}
+            - --forgejo-path={{ . }}
+            {{- end }}
+            - --forgejo-dir=/tmp/forgejo
+            {{- else }}
+            - --root={{ include "helm-menu.root" . }}
+            {{- end }}
+            - --serve=:{{ .Values.serve.port }}
+            - --refresh={{ .Values.serve.refresh }}
+            - --latest-every={{ .Values.serve.latestEvery }}
+          {{- if and .Values.forgejo.url .Values.forgejo.tokenSecret }}
+          env:
+            - name: HELM_MENU_FORGEJO_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.forgejo.tokenSecret }}, key: token }
+          {{- end }}
+          ports:
+            - { name: http, containerPort: {{ .Values.serve.port }} }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- if not .Values.forgejo.url }}
+            - { name: git, mountPath: /git, readOnly: true }
+            {{- end }}
+            - { name: tmp, mountPath: /tmp, subPath: helm-menu }
+        {{- if not .Values.forgejo.url }}
+        {{- include "helm-menu.gitSync" (dict "ctx" . "name" "git-sync" "oneTime" false) | nindent 8 }}
+        {{- end }}
+      volumes:
+        # in memory (tmpfs): the downloaded helm.yaml files and helm's repo indexes never touch the node's disk;
+        # counts against the memory limit
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: {{ .Values.tmpSize }} }
+        {{- if not .Values.forgejo.url }}
+        - name: git
+          emptyDir: { medium: Memory, sizeLimit: {{ .Values.git.size }} }
+        {{- end }}
+        {{- if and (not .Values.forgejo.url) .Values.git.sshSecret }}
+        - name: git-secret
+          secret:
+            secretName: {{ .Values.git.sshSecret }}
+            defaultMode: 0440
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

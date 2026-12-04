@@ -1,0 +1,67 @@
+# Checks on every push and pull request, plus a scan for secrets: the repository is public.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: gofmt, vet, tests, govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      # every change raises VERSION and starts CHANGELOG.md with it
+      - name: VERSION and CHANGELOG
+        run: |
+          v=$(cat VERSION)
+          top=$(sed -n 's/^## \([0-9][^ ]*\) .*/\1/p' CHANGELOG.md | head -1)
+          [ "$top" = "$v" ] || { echo "::error::CHANGELOG.md starts with $top, VERSION is $v"; exit 1; }
+
+  secrets:
+    name: gitleaks (whole history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  chart:
+    name: helm lint, kubeconform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+      - name: helm lint
+        run: |
+          for f in deploy/helm/helm-menu/ci/*-values.yaml; do helm lint --strict deploy/helm/helm-menu -f "$f"; done
+      - name: kubeconform (Traefik and cert-manager schemas from the CRDs catalog)
+        run: |
+          go_bin=$(mktemp -d)
+          GOBIN=$go_bin go install github.com/yannh/kubeconform/cmd/kubeconform@latest
+          for f in deploy/helm/helm-menu/ci/*-values.yaml; do
+            helm template status deploy/helm/helm-menu -f "$f" | "$go_bin/kubeconform" -strict -summary \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done

@@ -1,0 +1,9 @@
+# Release descriptions through the Forgejo API, with a token, behind a Traefik route.
+forgejo:
+  url: http://forgejo-http.forgejo.svc:3000
+  repo: org/infra
+  path: clusters/main
+  tokenSecret: forgejo-api-token
+ingressRoute:
+  enabled: true
+  host: status.example.org

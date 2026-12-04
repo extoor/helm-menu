@@ -1,0 +1,94 @@
+# helm-menu --serve: a read-only status page. Every value below is a generic default:
+# put the real ones (host, Git repo, Secret names) in your own values or the Argo CD Application.
+
+image:
+  repository: ghcr.io/extoor/helm-menu
+  # empty: the chart's appVersion; Argo CD Image Updater sets <tag>@sha256:<digest> here
+  tag: ""
+  pullPolicy: IfNotPresent
+
+serve:
+  port: 8080
+  refresh: 1m          # re-read the repo and the cluster
+  latestEvery: 30m     # look up the latest chart and K3s versions (network)
+
+# Where the <folder>/helm.yaml release descriptions come from: set forgejo.url (recommended for Forgejo / Gitea:
+# only the helm.yaml files are fetched through the API, one container) or git.repo (any Git server: git-sync).
+forgejo:
+  url: ""              # e.g. https://git.example.org (in-cluster: http://<service>.<namespace>.svc:3000)
+  repo: ""             # owner/name
+  ref: main
+  path: ""             # folder inside the repo that holds the release folders ("" = the repo root)
+  # Secret with an API token (scope read:repository), key "token". Empty: anonymous (a public repo).
+  tokenSecret: ""
+
+# The same repository through git-sync (used when forgejo.url is empty).
+git:
+  repo: ""             # e.g. ssh://git@git.example.org:22/org/infra.git
+  ref: main
+  period: 5m
+  path: ""             # folder inside the repo that holds the release folders ("" = the repo root)
+  # Secret with the SSH deploy key (read-only): keys "ssh" (private key) and "known_hosts".
+  # Empty: no SSH auth (a public HTTPS repo).
+  sshSecret: ""
+  size: 256Mi          # tmpfs for the checkout (in memory, counts against the memory limit)
+  image:
+    repository: registry.k8s.io/git-sync/git-sync
+    tag: v4.8.1
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# Read-only access to the cluster: helm keeps releases in Secrets, so `helm list -A` needs get/list on Secrets in
+# every namespace; plus the workloads, PVCs and nodes the page shows.
+rbac:
+  create: true
+
+serviceAccount:
+  create: true
+  name: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Traefik IngressRoute (CRDs traefik.io/v1alpha1). TLS: an existing Secret, or a cert-manager Certificate.
+ingressRoute:
+  enabled: false
+  host: status.example.org
+  entryPoints: [websecure]
+  middlewares: []      # e.g. [{ name: allowlist, namespace: traefik }]
+  # plain-HTTP route (e.g. entryPoint web with a redirect-to-https middleware)
+  http:
+    enabled: false
+    entryPoints: [web]
+    middlewares: []
+  tls:
+    secretName: ""     # default: <release>-tls
+    certManager:
+      enabled: false
+      issuerRef: { name: "", kind: ClusterIssuer }
+
+# NetworkPolicy: who may reach the page and where the pod may connect to.
+networkPolicy:
+  enabled: true
+  # the ingress controller's pods (default: Traefik in the namespace traefik)
+  ingressFrom:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
+      podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+  # TCP ports the pod may connect to (DNS 53 is always allowed): HTTPS (chart repositories, K3s channel, the API
+  # through the kubernetes Service), the API server itself, Forgejo's HTTP port, SSH for git-sync
+  egressPorts: [443, 6443, 3000, 22]
+
+# /tmp is a tmpfs (nothing is written to the node's disk): helm's repo indexes and the downloaded helm.yaml files.
+# It counts against the memory limit of the pod.
+tmpSize: 128Mi
+
+resources:
+  requests: { cpu: 20m, memory: 96Mi }
+  limits: { memory: 384Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

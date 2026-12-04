@@ -1,0 +1,21 @@
+# Argo CD Image Updater (v1.x): follows the `latest` tag of the image in GHCR and, on every new build, sets the
+# chart's image.tag parameter of the Application to <tag>@sha256:<digest>. Nothing is written to Git
+# (write-back through the Argo CD API). The image is public: no registry credentials.
+#   kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: helm-menu
+  namespace: argocd
+spec:
+  applicationRefs:
+    - namePattern: helm-menu             # the Application's name
+      images:
+        - alias: helm-menu
+          imageName: ghcr.io/extoor/helm-menu:latest
+          commonUpdateSettings:
+            updateStrategy: digest       # a new push of the mutable tag `latest`
+            platforms: [linux/amd64, linux/arm64]
+          manifestTargets:
+            helm:
+              tag: image.tag

@@ -1,0 +1,34 @@
+# Argo CD: the chart straight from this repository. Put the real values (host, repository, Secret names)
+# in valuesObject of your own copy of this file; keep that copy out of public Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: helm-menu
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/extoor/helm-menu.git
+    targetRevision: main
+    path: deploy/helm/helm-menu
+    helm:
+      releaseName: status
+      valuesObject:
+        forgejo:
+          url: http://forgejo-http.forgejo.svc:3000
+          repo: org/infra
+          tokenSecret: forgejo-api-token   # created separately: key "token", scope read:repository
+        ingressRoute:
+          enabled: true
+          host: status.example.org
+          middlewares: [{ name: allowlist, namespace: traefik }]
+          tls:
+            certManager:
+              enabled: true
+              issuerRef: { name: letsencrypt, kind: ClusterIssuer }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: status
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

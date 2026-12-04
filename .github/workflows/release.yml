@@ -1,0 +1,40 @@
+# A tag vX.Y.Z: static binaries for macOS and Linux (arm64, amd64) + SHA256SUMS as a GitHub Release,
+# with the CHANGELOG.md section of that version as the notes. The images come from images.yml.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Tag matches VERSION and CHANGELOG
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [ "$v" = "$(cat VERSION)" ] || { echo "::error::tag $GITHUB_REF_NAME, VERSION $(cat VERSION)"; exit 1; }
+          awk -v v="$v" '$1=="##" && $2==v {on=1; next} $1=="##" && on {exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::no '## $v' section in CHANGELOG.md"; exit 1; }
+
+      - name: Build
+        run: |
+          go test ./...
+          make dist VERSION="${GITHUB_REF_NAME#v}" COMMIT="$(git rev-parse --short HEAD)" \
+            DATE="$(git log -1 --format=%cs)"
+          cd dist && sha256sum helm-menu-* > SHA256SUMS && cat SHA256SUMS
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "helm-menu ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md --verify-tag

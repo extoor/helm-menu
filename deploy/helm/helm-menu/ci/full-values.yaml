@@ -1,0 +1,16 @@
+# Every optional part on, for helm lint and kubeconform in CI.
+git:
+  repo: ssh://git@git.example.org:22/org/infra.git
+  path: clusters/main
+  sshSecret: git-deploy-key
+ingressRoute:
+  enabled: true
+  host: status.example.org
+  middlewares: [{ name: allowlist, namespace: traefik }]
+  http:
+    enabled: true
+    middlewares: [{ name: redirect-https, namespace: traefik }]
+  tls:
+    certManager:
+      enabled: true
+      issuerRef: { name: letsencrypt, kind: ClusterIssuer }

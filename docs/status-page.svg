@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="823" height="619" viewBox="0 0 823 619" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="13">
+<rect width="823" height="619" rx="8" fill="#0d1117"/>
+<path d="M0 8a8 8 0 0 1 8-8h807a8 8 0 0 1 8 8v22H0z" fill="#161b22"/>
+<circle cx="16" cy="15" r="5.5" fill="#f85149"/>
+<circle cx="34" cy="15" r="5.5" fill="#d29922"/>
+<circle cx="52" cy="15" r="5.5" fill="#3fb950"/>
+<text x="72" y="19.5" fill="#8b949e" xml:space="preserve">cluster status — helm-menu 0.12.0 (commit demo, built 2026-12-04)</text>
+<text x="14.0" y="56.5" fill="#3fb950" xml:space="preserve">$</text>
+<text x="21.8" y="56.5" fill="#c9d1d9" xml:space="preserve"> helm-menu --serve </text>
+<text x="170.0" y="56.5" fill="#8b949e" xml:space="preserve"># read only, refreshes every minute</text>
+<text x="14.0" y="73.5" fill="#c9d1d9" xml:space="preserve">releases: 11</text>
+<text x="107.6" y="73.5" fill="#d29922" xml:space="preserve">   upgrades: 3</text>
+<text x="216.8" y="73.5" fill="#f85149" xml:space="preserve">   not ready: 1</text>
+<text x="14.0" y="90.5" fill="#8b949e" xml:space="preserve">updated 2026-12-04 17:47:50 UTC · latest versions 2026-12-04 17:43 UTC</text>
+<text x="14.0" y="124.5" fill="#58a6ff" xml:space="preserve">## releases</text>
+<text x="14.0" y="141.5" fill="#8b949e" xml:space="preserve">FOLDER              </text>
+<text x="170.0" y="141.5" fill="#8b949e" xml:space="preserve">RELEASE       </text>
+<text x="279.2" y="141.5" fill="#8b949e" xml:space="preserve">NAMESPACE     </text>
+<text x="388.4" y="141.5" fill="#8b949e" xml:space="preserve">INSTALLED  </text>
+<text x="474.2" y="141.5" fill="#8b949e" xml:space="preserve">PINNED    </text>
+<text x="552.2" y="141.5" fill="#8b949e" xml:space="preserve">LATEST       </text>
+<text x="653.6" y="141.5" fill="#8b949e" xml:space="preserve">STATUS         </text>
+<text x="770.6" y="141.5" fill="#8b949e" xml:space="preserve">PODS</text>
+<text x="14.0" y="158.5" fill="#c9d1d9" xml:space="preserve">apps/git            </text>
+<text x="170.0" y="158.5" fill="#c9d1d9" xml:space="preserve">forgejo       </text>
+<text x="279.2" y="158.5" fill="#8b949e" xml:space="preserve">forgejo       </text>
+<text x="388.4" y="158.5" fill="#c9d1d9" xml:space="preserve">17.3.3     </text>
+<text x="474.2" y="158.5" fill="#c9d1d9" xml:space="preserve">17.3.3    </text>
+<text x="552.2" y="158.5" fill="#8b949e" xml:space="preserve">17.3.3       </text>
+<text x="653.6" y="158.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="158.5" fill="#3fb950" xml:space="preserve">1/1</text>
+<text x="14.0" y="175.5" fill="#c9d1d9" xml:space="preserve">apps/registry       </text>
+<text x="170.0" y="175.5" fill="#c9d1d9" xml:space="preserve">harbor        </text>
+<text x="279.2" y="175.5" fill="#8b949e" xml:space="preserve">harbor        </text>
+<text x="388.4" y="175.5" fill="#c9d1d9" xml:space="preserve">1.19.4     </text>
+<text x="474.2" y="175.5" fill="#c9d1d9" xml:space="preserve">1.19.4    </text>
+<text x="552.2" y="175.5" fill="#8b949e" xml:space="preserve">1.19.4       </text>
+<text x="653.6" y="175.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="175.5" fill="#3fb950" xml:space="preserve">9/9</text>
+<text x="14.0" y="192.5" fill="#c9d1d9" xml:space="preserve">apps/sso            </text>
+<text x="170.0" y="192.5" fill="#c9d1d9" xml:space="preserve">authentik     </text>
+<text x="279.2" y="192.5" fill="#8b949e" xml:space="preserve">authentik     </text>
+<text x="388.4" y="192.5" fill="#c9d1d9" xml:space="preserve">2026.8.7   </text>
+<text x="474.2" y="192.5" fill="#c9d1d9" xml:space="preserve">2026.8.7  </text>
+<text x="552.2" y="192.5" fill="#d29922" xml:space="preserve">↑ 2026.11.0  </text>
+<text x="653.6" y="192.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="192.5" fill="#3fb950" xml:space="preserve">2/2</text>
+<text x="14.0" y="209.5" fill="#c9d1d9" xml:space="preserve">apps/status         </text>
+<text x="170.0" y="209.5" fill="#c9d1d9" xml:space="preserve">uptime-kuma   </text>
+<text x="279.2" y="209.5" fill="#8b949e" xml:space="preserve">uptime-kuma   </text>
+<text x="388.4" y="209.5" fill="#c9d1d9" xml:space="preserve">4.2.0      </text>
+<text x="474.2" y="209.5" fill="#c9d1d9" xml:space="preserve">4.2.0     </text>
+<text x="552.2" y="209.5" fill="#8b949e" xml:space="preserve">4.2.0        </text>
+<text x="653.6" y="209.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="209.5" fill="#3fb950" xml:space="preserve">1/1</text>
+<text x="14.0" y="226.5" fill="#c9d1d9" xml:space="preserve">apps/wiki           </text>
+<text x="170.0" y="226.5" fill="#c9d1d9" xml:space="preserve">wiki          </text>
+<text x="279.2" y="226.5" fill="#8b949e" xml:space="preserve">wiki          </text>
+<text x="388.4" y="226.5" fill="#c9d1d9" xml:space="preserve">-          </text>
+<text x="474.2" y="226.5" fill="#c9d1d9" xml:space="preserve">-         </text>
+<text x="552.2" y="226.5" fill="#8b949e" xml:space="preserve">3.1.0        </text>
+<text x="653.6" y="226.5" fill="#8b949e" xml:space="preserve">not installed  </text>
+<text x="770.6" y="226.5" fill="#8b949e" xml:space="preserve">-</text>
+<text x="14.0" y="243.5" fill="#c9d1d9" xml:space="preserve">infra/backup        </text>
+<text x="170.0" y="243.5" fill="#c9d1d9" xml:space="preserve">velero        </text>
+<text x="279.2" y="243.5" fill="#8b949e" xml:space="preserve">velero        </text>
+<text x="388.4" y="243.5" fill="#c9d1d9" xml:space="preserve">12.2.5     </text>
+<text x="474.2" y="243.5" fill="#c9d1d9" xml:space="preserve">12.2.5    </text>
+<text x="552.2" y="243.5" fill="#8b949e" xml:space="preserve">12.2.5       </text>
+<text x="653.6" y="243.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="243.5" fill="#3fb950" xml:space="preserve">7/7</text>
+<text x="14.0" y="260.5" fill="#c9d1d9" xml:space="preserve">infra/cert-manager  </text>
+<text x="170.0" y="260.5" fill="#c9d1d9" xml:space="preserve">cert-manager  </text>
+<text x="279.2" y="260.5" fill="#8b949e" xml:space="preserve">cert-manager  </text>
+<text x="388.4" y="260.5" fill="#c9d1d9" xml:space="preserve">v1.21.3    </text>
+<text x="474.2" y="260.5" fill="#c9d1d9" xml:space="preserve">v1.21.3   </text>
+<text x="552.2" y="260.5" fill="#8b949e" xml:space="preserve">v1.21.3      </text>
+<text x="653.6" y="260.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="260.5" fill="#3fb950" xml:space="preserve">3/3</text>
+<text x="14.0" y="277.5" fill="#c9d1d9" xml:space="preserve">infra/ingress       </text>
+<text x="170.0" y="277.5" fill="#c9d1d9" xml:space="preserve">traefik       </text>
+<text x="279.2" y="277.5" fill="#8b949e" xml:space="preserve">traefik       </text>
+<text x="388.4" y="277.5" fill="#c9d1d9" xml:space="preserve">43.0.0     </text>
+<text x="474.2" y="277.5" fill="#c9d1d9" xml:space="preserve">43.0.0    </text>
+<text x="552.2" y="277.5" fill="#d29922" xml:space="preserve">↑ 43.0.1     </text>
+<text x="653.6" y="277.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="277.5" fill="#3fb950" xml:space="preserve">3/3</text>
+<text x="14.0" y="294.5" fill="#c9d1d9" xml:space="preserve">infra/monitoring    </text>
+<text x="170.0" y="294.5" fill="#c9d1d9" xml:space="preserve">monitoring    </text>
+<text x="279.2" y="294.5" fill="#8b949e" xml:space="preserve">monitoring    </text>
+<text x="388.4" y="294.5" fill="#c9d1d9" xml:space="preserve">94.4.0     </text>
+<text x="474.2" y="294.5" fill="#c9d1d9" xml:space="preserve">94.4.0    </text>
+<text x="552.2" y="294.5" fill="#d29922" xml:space="preserve">↑ 94.5.0     </text>
+<text x="653.6" y="294.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="294.5" fill="#d29922" xml:space="preserve">14/15</text>
+<text x="14.0" y="311.5" fill="#c9d1d9" xml:space="preserve">infra/postgres      </text>
+<text x="170.0" y="311.5" fill="#c9d1d9" xml:space="preserve">cnpg          </text>
+<text x="279.2" y="311.5" fill="#8b949e" xml:space="preserve">cnpg-system   </text>
+<text x="388.4" y="311.5" fill="#c9d1d9" xml:space="preserve">0.29.2     </text>
+<text x="474.2" y="311.5" fill="#c9d1d9" xml:space="preserve">0.29.2    </text>
+<text x="552.2" y="311.5" fill="#8b949e" xml:space="preserve">0.29.2       </text>
+<text x="653.6" y="311.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="311.5" fill="#3fb950" xml:space="preserve">1/1</text>
+<text x="14.0" y="328.5" fill="#c9d1d9" xml:space="preserve">infra/storage       </text>
+<text x="170.0" y="328.5" fill="#c9d1d9" xml:space="preserve">openebs       </text>
+<text x="279.2" y="328.5" fill="#8b949e" xml:space="preserve">openebs       </text>
+<text x="388.4" y="328.5" fill="#c9d1d9" xml:space="preserve">4.6.2      </text>
+<text x="474.2" y="328.5" fill="#c9d1d9" xml:space="preserve">4.6.2     </text>
+<text x="552.2" y="328.5" fill="#8b949e" xml:space="preserve">4.6.2        </text>
+<text x="653.6" y="328.5" fill="#3fb950" xml:space="preserve">deployed       </text>
+<text x="770.6" y="328.5" fill="#3fb950" xml:space="preserve">41/41</text>
+<text x="14.0" y="362.5" fill="#58a6ff" xml:space="preserve">## nodes</text>
+<text x="14.0" y="379.5" fill="#8b949e" xml:space="preserve">k3s stable channel:</text>
+<text x="170.0" y="379.5" fill="#d29922" xml:space="preserve">v1.37.3+k3s1</text>
+<text x="271.4" y="379.5" fill="#d29922" xml:space="preserve">↑ nodes behind the stable channel</text>
+<text x="14.0" y="396.5" fill="#8b949e" xml:space="preserve">NAME   </text>
+<text x="68.6" y="396.5" fill="#8b949e" xml:space="preserve">ROLES                 </text>
+<text x="240.2" y="396.5" fill="#8b949e" xml:space="preserve">STATUS  </text>
+<text x="302.6" y="396.5" fill="#8b949e" xml:space="preserve">VERSION       </text>
+<text x="411.8" y="396.5" fill="#8b949e" xml:space="preserve">ARCH   </text>
+<text x="466.4" y="396.5" fill="#8b949e" xml:space="preserve">OS</text>
+<text x="14.0" y="413.5" fill="#c9d1d9" xml:space="preserve">node1  </text>
+<text x="68.6" y="413.5" fill="#8b949e" xml:space="preserve">control-plane,master  </text>
+<text x="240.2" y="413.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="413.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="413.5" fill="#8b949e" xml:space="preserve">arm64  </text>
+<text x="466.4" y="413.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="430.5" fill="#c9d1d9" xml:space="preserve">node2  </text>
+<text x="68.6" y="430.5" fill="#8b949e" xml:space="preserve">control-plane,master  </text>
+<text x="240.2" y="430.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="430.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="430.5" fill="#8b949e" xml:space="preserve">arm64  </text>
+<text x="466.4" y="430.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="447.5" fill="#c9d1d9" xml:space="preserve">node3  </text>
+<text x="68.6" y="447.5" fill="#8b949e" xml:space="preserve">control-plane,master  </text>
+<text x="240.2" y="447.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="447.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="447.5" fill="#8b949e" xml:space="preserve">arm64  </text>
+<text x="466.4" y="447.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="464.5" fill="#c9d1d9" xml:space="preserve">node4  </text>
+<text x="68.6" y="464.5" fill="#8b949e" xml:space="preserve">worker                </text>
+<text x="240.2" y="464.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="464.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="464.5" fill="#8b949e" xml:space="preserve">arm64  </text>
+<text x="466.4" y="464.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="481.5" fill="#c9d1d9" xml:space="preserve">node5  </text>
+<text x="68.6" y="481.5" fill="#8b949e" xml:space="preserve">worker                </text>
+<text x="240.2" y="481.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="481.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="481.5" fill="#8b949e" xml:space="preserve">arm64  </text>
+<text x="466.4" y="481.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="498.5" fill="#c9d1d9" xml:space="preserve">node6  </text>
+<text x="68.6" y="498.5" fill="#8b949e" xml:space="preserve">worker                </text>
+<text x="240.2" y="498.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="498.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="498.5" fill="#8b949e" xml:space="preserve">arm64  </text>
+<text x="466.4" y="498.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="515.5" fill="#c9d1d9" xml:space="preserve">vm1    </text>
+<text x="68.6" y="515.5" fill="#8b949e" xml:space="preserve">worker                </text>
+<text x="240.2" y="515.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="515.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="515.5" fill="#8b949e" xml:space="preserve">amd64  </text>
+<text x="466.4" y="515.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="532.5" fill="#c9d1d9" xml:space="preserve">vm2    </text>
+<text x="68.6" y="532.5" fill="#8b949e" xml:space="preserve">worker                </text>
+<text x="240.2" y="532.5" fill="#3fb950" xml:space="preserve">Ready   </text>
+<text x="302.6" y="532.5" fill="#d29922" xml:space="preserve">v1.37.2+k3s1  </text>
+<text x="411.8" y="532.5" fill="#8b949e" xml:space="preserve">amd64  </text>
+<text x="466.4" y="532.5" fill="#8b949e" xml:space="preserve">Ubuntu 24.04.4 LTS</text>
+<text x="14.0" y="566.5" fill="#58a6ff" xml:space="preserve">## notes</text>
+<text x="14.0" y="583.5" fill="#d29922" xml:space="preserve">⚠ uptime-kuma: chart app 2.5.0, but running example/uptime-kuma:2.0.2-slim (image tag set in values)</text>
+<text x="14.0" y="600.5" fill="#3fb950" xml:space="preserve">$</text>
+<rect x="29.6" y="589" width="7.8" height="15" fill="#c9d1d9"><animate attributeName="opacity" values="1;0" dur="1.06s" calcMode="discrete" repeatCount="indefinite"/></rect>
+</svg>

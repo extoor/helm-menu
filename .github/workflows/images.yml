@@ -1,0 +1,76 @@
+# Container image (docker/Dockerfile), linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>.
+# Pushed from main and from version tags; pull requests only build it. A weekly run rebuilds it
+# so the image picks up the newest base image fixes. Docs, the chart and deploy/ build nothing.
+name: images
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - go.mod
+      - go.sum
+      - '*.go'
+      - VERSION
+      - docker/**
+      - .github/workflows/images.yml
+  pull_request:
+  schedule:
+    - cron: '41 4 * * 1'   # Mondays 04:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write        # push to GHCR with the workflow's own token
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build info
+        id: info
+        run: |
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # immutable tags (sha-…, versions, weekly-…) for deployments; latest follows main
+          tags: |
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=schedule,pattern=weekly-{{date 'YYYYMMDD'}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VERSION=${{ steps.info.outputs.version }}
+            COMMIT=${{ steps.info.outputs.commit }}
+            DATE=${{ steps.info.outputs.date }}
+          platforms: linux/amd64,linux/arm64
+          pull: true
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true

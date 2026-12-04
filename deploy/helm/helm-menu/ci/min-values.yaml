@@ -1,0 +1,3 @@
+# The least a working install needs (a public repo over HTTPS), for helm lint and kubeconform in CI.
+git:
+  repo: https://git.example.org/org/infra.git

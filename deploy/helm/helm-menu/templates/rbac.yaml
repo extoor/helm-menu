@@ -1,0 +1,29 @@
+{{- if .Values.rbac.create }}
+# Read only. Secrets: helm stores releases in them (helm list / helm get manifest).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "helm-menu.fullname" . }}
+  labels: {{- include "helm-menu.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets, persistentvolumeclaims, nodes]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "helm-menu.fullname" . }}
+  labels: {{- include "helm-menu.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "helm-menu.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "helm-menu.serviceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

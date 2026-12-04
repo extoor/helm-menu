@@ -1,0 +1,30 @@
+# Changelog
+
+Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
+(`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
+
+## 0.12.0 — 2026-12-04
+
+- `--serve <addr>`: a read-only web status page in terminal style (`/`), the same data as JSON (`/api/status`) and
+  `/healthz`. It shows the releases (installed, pinned and latest chart versions, status, ready pods of their
+  Deployments / StatefulSets / DaemonSets), the nodes and their K3s version against the K3s stable channel, values
+  folders without `helm.yaml`, app images that differ from the chart, and errors. `--refresh` (1m) re-reads the
+  repository and the cluster, `--latest-every` (30m) looks up the latest versions.
+- `--forgejo <url> --forgejo-repo owner/name [--forgejo-ref] [--forgejo-path]`: with `--serve`, read the `helm.yaml`
+  files from a Forgejo / Gitea repository through its API instead of a local checkout (token in
+  `HELM_MENU_FORGEJO_TOKEN`). Only `helm.yaml` is downloaded, only when the branch moves; the last copy is kept when
+  the API fails.
+- `repo:` in `helm.yaml`: the chart repository URL; `--serve` adds and updates the repositories by itself.
+- Container image (`ghcr.io/extoor/helm-menu`, amd64 + arm64, distroless, UID 65532) with `helm` and `kubectl`;
+  Helm chart in `deploy/helm/helm-menu` (Forgejo API or git-sync, read-only RBAC, in-memory volumes only, Traefik
+  IngressRoute + cert-manager Certificate) and Argo CD examples in `deploy/argocd`.
+- Hardening: the page sends CSP (no scripts), `nosniff`, `X-Frame-Options: DENY`, `no-referrer`, `no-store`; only
+  GET / HEAD; server read / write / idle timeouts and a header size limit; the Forgejo token is trimmed. The chart
+  has a NetworkPolicy, on by default (ingress only from Traefik, egress only to the ports it needs).
+- The TUI header writes the repository path under the home folder as `~/…`.
+  `golang.org/x/sys` 0.44.0 (GO-2026-5024, Windows only); Go 1.27.
+- Release binaries: a `vX.Y.Z` tag publishes static macOS / Linux binaries (arm64, amd64) with `SHA256SUMS` as a
+  GitHub Release (`release.yml`).
+- First public release. Earlier versions (0.1.0 – 0.11.0) were developed in a private repository: the TUI, release
+  discovery in `<folder>/` and `<group>/<folder>/`, staged runs with previews and logs, `pre` / `post` steps with
+  `HELM_MENU_*` variables, app image vs chart version checks, resizable panels, repository detection.

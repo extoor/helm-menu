@@ -1,0 +1,215 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testManifest = `---
+# Source: x/templates/sa.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+spec:
+  template:
+    spec:
+      containers:
+        - image: example/app:1.0
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: agent
+  namespace: other
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: things.example.org
+`
+
+func TestManifestWorkloads(t *testing.T) {
+	got := ManifestWorkloads([]byte(testManifest), "ns1")
+	want := []Workload{{Kind: "Deployment", Namespace: "ns1", Name: "app"}, {Kind: "DaemonSet", Namespace: "other", Name: "agent"}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("workload %d: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func intp(i int) *int { return &i }
+
+func TestApplyWorkloadStatus(t *testing.T) {
+	rels := []Release{{Workloads: []Workload{
+		{Kind: "Deployment", Namespace: "ns1", Name: "app"},
+		{Kind: "DaemonSet", Namespace: "other", Name: "agent"},
+		{Kind: "StatefulSet", Namespace: "ns1", Name: "gone"},
+	}}}
+	var dep, ds workloadStatus
+	dep.Kind, dep.Metadata.Name, dep.Metadata.Namespace = "Deployment", "app", "ns1"
+	dep.Spec.Replicas, dep.Status.ReadyReplicas = intp(2), 1
+	ds.Kind, ds.Metadata.Name, ds.Metadata.Namespace = "DaemonSet", "agent", "other"
+	ds.Status.DesiredNumberScheduled, ds.Status.NumberReady = 12, 12
+	applyWorkloadStatus(rels, []workloadStatus{dep, ds})
+	w := rels[0].Workloads
+	if !w[0].Found || w[0].Ready != 1 || w[0].Desired != 2 {
+		t.Errorf("deployment: %+v", w[0])
+	}
+	if !w[1].Found || w[1].Ready != 12 || w[1].Desired != 12 {
+		t.Errorf("daemonset: %+v", w[1])
+	}
+	if w[2].Found {
+		t.Errorf("missing statefulset reported found: %+v", w[2])
+	}
+	if cell, class := podsCell(Release{Installed: "1.0", Workloads: w}); cell != "13/14 (1 missing)" || class != "err" {
+		t.Errorf("podsCell = %q %q", cell, class)
+	}
+	if cell, class := podsCell(Release{Installed: "1.0", Workloads: w[1:2]}); cell != "12/12" || class != "ok" {
+		t.Errorf("podsCell = %q %q", cell, class)
+	}
+	if cell, class := podsCell(Release{Installed: "1.0", Workloads: w[0:1]}); cell != "1/2" || class != "warn" {
+		t.Errorf("podsCell = %q %q", cell, class)
+	}
+}
+
+func TestParseNodes(t *testing.T) {
+	data := `{"items":[
+ {"metadata":{"name":"n2","labels":{"node-role.kubernetes.io/control-plane":"true","node-role.kubernetes.io/master":"true"}},
+  "status":{"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.37.2+k3s1","osImage":"Debian","architecture":"arm64"}}},
+ {"metadata":{"name":"n1","labels":{}},
+  "status":{"conditions":[{"type":"Ready","status":"Unknown"}],"nodeInfo":{"kubeletVersion":"v1.37.1+k3s1","osImage":"Ubuntu","architecture":"amd64"}}}]}`
+	nodes, err := parseNodes([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != 2 || nodes[0].Name != "n1" || nodes[0].Ready || nodes[0].Roles != "worker" {
+		t.Errorf("n1: %+v", nodes)
+	}
+	if nodes[1].Roles != "control-plane,master" || !nodes[1].Ready {
+		t.Errorf("n2: %+v", nodes[1])
+	}
+}
+
+func TestK3sStable(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://github.com/k3s-io/k3s/releases/tag/v1.37.2+k3s1", http.StatusFound)
+	}))
+	defer ts.Close()
+	old := k3sChannelURL
+	k3sChannelURL = ts.URL
+	defer func() { k3sChannelURL = old }()
+	v, err := k3sStable(context.Background())
+	if err != nil || v != "v1.37.2+k3s1" {
+		t.Fatalf("k3sStable = %q, %v", v, err)
+	}
+}
+
+func TestWorktreeCommit(t *testing.T) {
+	dir := t.TempDir()
+	sha := strings.Repeat("ab", 20)
+	wt := filepath.Join(dir, ".worktrees", sha)
+	if err := os.MkdirAll(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "repo")
+	if err := os.Symlink(wt, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := worktreeCommit(link); got != sha[:7] {
+		t.Errorf("worktreeCommit = %q", got)
+	}
+	if err := os.MkdirAll(filepath.Join(wt, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := worktreeCommit(filepath.Join(link, "sub")); got != sha[:7] {
+		t.Errorf("subfolder: %q", got)
+	}
+	if got := worktreeCommit(dir); got != "" {
+		t.Errorf("plain dir: %q", got)
+	}
+}
+
+func TestPageRender(t *testing.T) {
+	s := Snapshot{
+		Updated:   time.Date(2026, 12, 4, 17, 0, 0, 0, time.UTC),
+		K3sLatest: "v1.37.3+k3s1",
+		Releases: []Release{
+			{ReleaseSpec: ReleaseSpec{Name: "openebs", Namespace: "openebs", Chart: "openebs/openebs", Version: "4.6.2"},
+				Folder: "infra/openebs", Installed: "4.6.2", Status: "deployed", Latest: "4.6.3"},
+			{ReleaseSpec: ReleaseSpec{Name: "x", Namespace: "x", Chart: "r/x"}, Folder: "apps/x", Status: "not installed",
+				LatestErr: "chart r/x not found <script>"},
+		},
+		Nodes:  []NodeInfo{{Name: "node3", Ready: true, Kubelet: "v1.37.2+k3s1", Roles: "worker"}},
+		Errors: []string{"helm list: boom"},
+	}
+	srv := &server{snap: s}
+	rec := httptest.NewRecorder()
+	srv.handlePage(rec, httptest.NewRequest("GET", "/", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"↑ 4.6.3", "upgrades: 1", "infra/openebs", "not ready: 0",
+		"nodes behind the stable channel", "helm list: boom", "&lt;script&gt;"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page has no %q", want)
+		}
+	}
+	if strings.Contains(body, "<script>") {
+		t.Error("error text not escaped")
+	}
+	rec = httptest.NewRecorder()
+	srv.handleJSON(rec, httptest.NewRequest("GET", "/api/status", nil))
+	if !strings.Contains(rec.Body.String(), `"k3sLatest": "v1.37.3+k3s1"`) {
+		t.Errorf("json: %s", rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	srv.handlePage(rec, httptest.NewRequest("GET", "/nope", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("/nope = %d", rec.Code)
+	}
+}
+
+func TestNaturalLess(t *testing.T) {
+	names := []string{"node12", "vm1", "node3", "node4", "node13"}
+	sort.Slice(names, func(i, j int) bool { return naturalLess(names[i], names[j]) })
+	if got := strings.Join(names, " "); got != "node3 node4 node12 node13 vm1" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestHandlerHardening(t *testing.T) {
+	h := (&server{}).handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/healthz = %d", rec.Code)
+	}
+	for _, k := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"} {
+		if rec.Header().Get(k) == "" {
+			t.Errorf("no %s header", k)
+		}
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
+		t.Errorf("CSP allows scripts: %s", csp)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader("x")))
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+		t.Errorf("POST / = %d, Allow %q", rec.Code, rec.Header().Get("Allow"))
+	}
+}
