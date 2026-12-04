@@ -136,7 +136,7 @@ HELM_MENU_FORGEJO_TOKEN=<token> helm-menu --serve :8080 \
 
 | Path | |
 |---|---|
-| `/` | the page (refreshes itself every minute) |
+| `/` | the page (reloads itself every `--refresh`, as often as the data is collected) |
 | `/api/status` | the same data as JSON (the page's columns and notes only: no `args`, `pre` / `post` steps or paths) |
 | `/healthz` | liveness / readiness |
 

@@ -326,7 +326,9 @@ func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	if err := pageTmpl.Execute(&buf, pageData(s.current())); err != nil {
+	pd := pageData(s.current())
+	pd.RefreshSec, pd.RefreshText = pageRefresh(s.refresh)
+	if err := pageTmpl.Execute(&buf, pd); err != nil {
 		lg("http").Error("page render failed", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -696,12 +698,30 @@ type pageNode struct {
 type page struct {
 	Version, Updated, LatestUpdated, Commit string
 	UpdatedISO, LatestUpdatedISO            string // RFC 3339 in UTC, for <time datetime>
+	RefreshSec                              int    // the page reloads itself as often as the data is collected
+	RefreshText                             string // the same, for people: "1m", "15m", "1h30m"
 	Rows                                    []pageRow
 	Nodes                                   []pageNode
 	K3sLatest, K3sClass, K3sNote            string
 	Upgrades, NotReady, Total               int
 	Notes                                   []string
 	Errors                                  []string
+}
+
+// pageRefresh is the page's own reload interval: the --refresh of the data (no use reloading more often), at least
+// 10 s; 0 (not set, as in tests) means 1 minute.
+func pageRefresh(d time.Duration) (int, string) {
+	if d <= 0 {
+		d = time.Minute
+	}
+	d = max(d.Round(time.Second), 10*time.Second)
+	text := d.String() // 15m0s → 15m, 1h0m0s → 1h
+	for _, z := range []string{"m0s", "h0m"} {
+		if strings.HasSuffix(text, z) {
+			text = strings.TrimSuffix(text, z[1:])
+		}
+	}
+	return int(d / time.Second), text
 }
 
 func dashIfEmpty(s string) string {
@@ -826,7 +846,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
+<meta http-equiv="refresh" content="{{.RefreshSec}}">
 <title>cluster status</title>
 <style>
 :root { color-scheme: dark; }
@@ -851,7 +871,7 @@ h2 { font-size: 11px; font-weight: normal; color: #58a6ff; margin: 14px 0 2px; }
 <div class="term">
 <div class="bar"><span class="dots"><span style="background:#f85149"></span><span style="background:#d29922"></span><span style="background:#3fb950"></span></span>
 <b>cluster status</b> — {{.Version}}</div>
-<pre><span class="prompt">$</span> helm-menu --serve <span class="dim"># read only, refreshes every minute</span>
+<pre><span class="prompt">$</span> helm-menu --serve <span class="dim"># read only, refreshes every {{.RefreshText}}</span>
 <span class="sum"><span>releases: {{.Total}}</span><span class="{{if .Upgrades}}warn{{else}}ok{{end}}">upgrades: {{.Upgrades}}</span><span class="{{if .NotReady}}err{{else}}ok{{end}}">not ready: {{.NotReady}}</span></span>
 <span class="dim">updated <time datetime="{{.UpdatedISO}}" data-sec>{{.Updated}}</time>{{if .LatestUpdated}} · latest versions <time datetime="{{.LatestUpdatedISO}}">{{.LatestUpdated}}</time>{{end}}{{if .Commit}} · repo {{.Commit}}{{end}}</span>
 <h2>## releases</h2><table>

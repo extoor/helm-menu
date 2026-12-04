@@ -8,6 +8,8 @@ Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION
 - Status page: "updated" and "latest versions" are shown in the browser's time zone (a `<time datetime>` with the UTC
   value, rewritten by a small inline script that the `Content-Security-Policy` allows by its SHA-256 hash only).
   Without scripts the page shows the server's zone instead of a fixed UTC.
+- Status page: it reloads itself every `--refresh` (it was a fixed 60 s, so with `--refresh 15m` it reloaded 15 times
+  per data update) and says so in its header ("refreshes every 15m" instead of a fixed "every minute"); at least 10 s.
 - TUI: panel sizes (list width, details height, stages width of a run) are kept between runs in
   `~/.config/helm-menu/layout`, written on exit; `=` still resets to the defaults.
 - Run log file names carry the zone offset (`20261204-232800+0200-<ns>-<release>.log`).

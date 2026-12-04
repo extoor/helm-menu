@@ -323,3 +323,23 @@ func TestRedactURLs(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestPageRefresh(t *testing.T) {
+	for _, c := range []struct {
+		in   time.Duration
+		sec  int
+		text string
+	}{{0, 60, "1m"}, {time.Minute, 60, "1m"}, {15 * time.Minute, 900, "15m"}, {time.Hour, 3600, "1h"},
+		{90 * time.Minute, 5400, "1h30m"}, {2 * time.Second, 10, "10s"}, {45 * time.Second, 45, "45s"}} {
+		if sec, text := pageRefresh(c.in); sec != c.sec || text != c.text {
+			t.Errorf("pageRefresh(%v) = %d %q, want %d %q", c.in, sec, text, c.sec, c.text)
+		}
+	}
+	srv := &server{refresh: 15 * time.Minute}
+	rec := httptest.NewRecorder()
+	srv.handlePage(rec, httptest.NewRequest("GET", "/", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `<meta http-equiv="refresh" content="900">`) || !strings.Contains(body, "refreshes every 15m") {
+		t.Errorf("page does not reload every 15m")
+	}
+}
