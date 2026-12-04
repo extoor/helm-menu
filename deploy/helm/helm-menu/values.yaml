@@ -86,9 +86,21 @@ networkPolicy:
   ingressFrom:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
       podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
-  # TCP ports the pod may connect to (DNS 53 is always allowed): HTTPS (chart repositories, K3s channel, the API
-  # through the kubernetes Service), the API server itself, Forgejo's HTTP port, SSH for git-sync
-  egressPorts: [443, 6443, 3000, 22]
+  # TCP ports open to any address (DNS 53 is always allowed): HTTPS for the chart repositories and the K3s channel
+  egressPorts: [443]
+  # The Kubernetes API. The pod talks to the kubernetes Service, which is NATed to the API servers' own addresses and
+  # port (K3s: 6443), and that is what the policy sees. cidrs: the API servers, e.g. ["10.0.0.11/32", "10.0.0.12/32"]
+  # (kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes); empty: any address.
+  apiServer:
+    port: 6443
+    cidrs: []
+  # The Git source (forgejo.url or git.repo). port: 0 takes it from the URL (ssh 22, https 443, http 80, or the port
+  # in the URL); after the Service NAT that is the pod's port, so for an in-cluster http://<svc>.<ns>.svc:3000 it is
+  # 3000. to: NetworkPolicy peers, e.g. [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: forgejo } } }];
+  # empty: any address.
+  git:
+    port: 0
+    to: []
 
 # /tmp is a tmpfs (nothing is written to the node's disk): helm's repo indexes and the downloaded helm.yaml files.
 # It counts against the memory limit of the pod.

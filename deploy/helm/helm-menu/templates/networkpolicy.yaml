@@ -1,6 +1,24 @@
 {{- if .Values.networkPolicy.enabled }}
-# Ingress: only the ingress controller reaches the page (kubelet probes come from the node). Egress: only the ports
-# the pod needs: DNS, the Kubernetes API, the chart repositories and the K3s channel (HTTPS), the Git server.
+{{- /* the Git source: its port from forgejo.url or git.repo (ssh → 22, https → 443, http → 80, or an explicit port) */}}
+{{- $np := .Values.networkPolicy }}
+{{- $gitURL := .Values.forgejo.url | default .Values.git.repo }}
+{{- $gitPort := int ($np.git.port | default 0) }}
+{{- if and (eq $gitPort 0) $gitURL }}
+{{- if regexMatch "^[^/:@]+@[^/:]+:" $gitURL }}{{- /* scp form: git@host:org/repo.git */}}
+{{- $gitPort = 22 }}
+{{- else }}
+{{- $u := urlParse $gitURL }}
+{{- $hostPort := regexFind ":[0-9]+$" $u.host | trimPrefix ":" }}
+{{- if $hostPort }}{{ $gitPort = int $hostPort }}
+{{- else if eq $u.scheme "ssh" }}{{ $gitPort = 22 }}
+{{- else if eq $u.scheme "http" }}{{ $gitPort = 80 }}
+{{- else }}{{ $gitPort = 443 }}
+{{- end }}
+{{- end }}
+{{- end }}
+# Ingress: only the ingress controller reaches the page (kubelet probes come from the node). Egress, nothing else:
+# DNS; networkPolicy.egressPorts (HTTPS: chart repositories, K3s channel) to any address; the API server port to
+# networkPolicy.apiServer.cidrs; the Git source's port to networkPolicy.git.to. An empty list there means any address.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,14 +29,31 @@ spec:
     matchLabels: {{- include "helm-menu.selector" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
-    - from: {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
+    - from: {{- toYaml $np.ingressFrom | nindent 8 }}
       ports:
         - { port: {{ .Values.serve.port }}, protocol: TCP }
   egress:
     - ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
-        {{- range .Values.networkPolicy.egressPorts }}
+        {{- range $np.egressPorts }}
         - { port: {{ . }}, protocol: TCP }
         {{- end }}
+    # the Kubernetes API: the kubernetes Service is NATed to the API servers' own addresses and port
+    - ports:
+        - { port: {{ $np.apiServer.port }}, protocol: TCP }
+      {{- with $np.apiServer.cidrs }}
+      to:
+        {{- range . }}
+        - ipBlock: { cidr: {{ . | quote }} }
+        {{- end }}
+      {{- end }}
+    {{- if $gitPort }}
+    # the Git source ({{ if .Values.forgejo.url }}Forgejo API{{ else }}git-sync{{ end }})
+    - ports:
+        - { port: {{ $gitPort }}, protocol: TCP }
+      {{- with $np.git.to }}
+      to: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
 {{- end }}

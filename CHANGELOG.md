@@ -3,6 +3,20 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.15.0 — 2026-12-04
+
+- Status page: "updated" and "latest versions" are shown in the browser's time zone (a `<time datetime>` with the UTC
+  value, rewritten by a small inline script that the `Content-Security-Policy` allows by its SHA-256 hash only).
+  Without scripts the page shows the server's zone instead of a fixed UTC.
+- TUI: panel sizes (list width, details height, stages width of a run) are kept between runs in
+  `~/.config/helm-menu/layout`, written on exit; `=` still resets to the defaults.
+- Run log file names carry the zone offset (`20261204-232800+0200-<ns>-<release>.log`).
+- Chart 0.4.0, NetworkPolicy egress narrowed: `networkPolicy.egressPorts` is now only `[443]` (any address);
+  the API server port goes to `networkPolicy.apiServer.cidrs` (default `6443`, any address when empty); the Git
+  source gets one rule with its own port, taken from `forgejo.url` / `git.repo` (ssh 22, https 443, http 80, or the
+  port in the URL), to `networkPolicy.git.to`. Port 22 is no longer open with `forgejo.url`, 3000 no longer with
+  git-sync. Values that set `egressPorts` keep working (the new rules are added).
+
 ## 0.14.0 — 2026-12-04
 
 - Structured logs (`log/slog`) with a level per component: `--log-level` / `HELM_MENU_LOG_LEVEL`

@@ -58,7 +58,8 @@ Flags: `--root <dir>`, `--set-root <dir>`, `--logs <dir>`, `--list`, `--color au
 colours only a terminal and honours `NO_COLOR`), `--version`, the [log flags](#logs) and the `--serve` flags below.
 
 Keys: `↑↓`/`jk` select • `enter` actions • `r` refresh versions • `R` `helm repo update` + refresh • `q` quit.
-Resize panels: drag a border with the mouse, or `<` `>` width, `{` `}` details height, `=` reset.
+Resize panels: drag a border with the mouse, or `<` `>` width, `{` `}` details height, `=` reset. The sizes are kept
+between runs in `~/.config/helm-menu/layout` (written on exit).
 In a run: `y` apply / `n` cancel at the confirmation step, `ctrl+c` abort, `enter` back.
 Console: mouse wheel, `↑↓`/`jk`, `pgup`/`pgdn`, `ctrl+u`/`ctrl+d`, `g`/`G` top / bottom, `f` follow on / off.
 The mouse is captured by the TUI: to select text hold `Option` (macOS terminals) or `Shift`; the full output is in the
@@ -187,13 +188,16 @@ kubectl apply -f deploy/argocd/image-updater.yaml
 
 ### Security
 
-- The page is read only and has no scripts: `Content-Security-Policy` without `script-src`, no framing, `nosniff`,
-  `no-referrer`, `no-store`; only `GET` / `HEAD`; server timeouts and a header size limit.
+- The page is read only. Its only script shows the times in the browser's time zone; `Content-Security-Policy`
+  allows exactly that script by its SHA-256 hash and nothing else (no other inline or external script, no `eval`).
+  Without scripts the times stay in the server's zone. No framing, `nosniff`, `no-referrer`, `no-store`; only
+  `GET` / `HEAD`; server timeouts and a header size limit.
 - **Keep it behind an access list.** It shows release names, versions, images, nodes and error messages.
 - **RBAC reads every Secret.** Helm keeps releases in Secrets, and Kubernetes RBAC cannot narrow `list` to a Secret
   type, so the ClusterRole has `get` / `list` on all Secrets. Whoever takes over the pod can read them: that is why
   the pod is locked down (rootless, read-only root filesystem, no capabilities, distroless image, NetworkPolicy
-  enabled by default: ingress only from Traefik, egress only to DNS, 443, 6443, 3000 and 22).
+  enabled by default: ingress only from Traefik; egress only to DNS, HTTPS, the API server and the Git source's
+  port. Narrow the last two to their addresses with `networkPolicy.apiServer.cidrs` and `networkPolicy.git.to`).
 - **Forgejo token:** create it for a dedicated user that can read only this one repository, scope
   `read:repository` only. Values files are never downloaded, only `helm.yaml`.
 - User names and passwords in URLs (`https://user:pass@charts.example.org`) are replaced with `redacted` in every error

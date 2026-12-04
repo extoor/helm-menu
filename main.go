@@ -123,9 +123,20 @@ func main() {
 		}
 	}
 	lg("main").Info("TUI started", "version", version, "root", abs, "log_level", spec.String())
-	m := newModel(abs, ld)
+	lp := layoutPath()
+	saved := loadLayout(lp)
+	m := newModel(abs, ld).withLayout(saved)
 	m.rootSource = source
-	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
+	final, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	if fm, ok := final.(model); ok && fm.layout() != saved {
+		if err := saveLayout(lp, fm.layout()); err != nil {
+			lg("main").Warn("panel sizes not saved", "path", lp, "err", err)
+		} else {
+			lg("main").Info("panel sizes saved", "path", lp, "list_width", fm.leftW, "details_height", fm.detailH,
+				"run_stages_width", fm.runSplitW)
+		}
+	}
+	if err != nil {
 		fail(err)
 	}
 }

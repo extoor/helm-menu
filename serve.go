@@ -8,6 +8,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,8 +103,22 @@ func Serve(root string, src *ForgejoSource, addr string, opt ServeOptions) error
 	return err
 }
 
-// handler serves the page, the JSON and /healthz: GET and HEAD only, with headers that forbid scripts, framing and
-// content sniffing (the page is plain HTML and inline CSS).
+// localTimeJS rewrites every <time datetime> of the page in the browser's time zone. It is the only script the
+// page may run: the CSP allows exactly its hash. Without it the server's own zone stays (the text of the element).
+const localTimeJS = `for(const t of document.querySelectorAll("time[datetime]")){const d=new Date(t.dateTime);if(isNaN(d))continue;` +
+	`const o={year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"short"};` +
+	`if(t.hasAttribute("data-sec"))o.second="2-digit";const p={};` +
+	`for(const x of new Intl.DateTimeFormat("en-GB",o).formatToParts(d))p[x.type]=x.value;` +
+	`t.textContent=p.year+"-"+p.month+"-"+p.day+" "+p.hour+":"+p.minute+(p.second?":"+p.second:"")+" "+p.timeZoneName;t.title=t.dateTime}`
+
+var pageCSP = func() string {
+	h := sha256.Sum256([]byte(localTimeJS))
+	return "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(h[:]) +
+		"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+}()
+
+// handler serves the page, the JSON and /healthz: GET and HEAD only, with headers that forbid framing, content
+// sniffing and every script except localTimeJS (the page is plain HTML and inline CSS).
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handlePage)
@@ -110,7 +126,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", pageCSP)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -679,6 +695,7 @@ type pageNode struct {
 
 type page struct {
 	Version, Updated, LatestUpdated, Commit string
+	UpdatedISO, LatestUpdatedISO            string // RFC 3339 in UTC, for <time datetime>
 	Rows                                    []pageRow
 	Nodes                                   []pageNode
 	K3sLatest, K3sClass, K3sNote            string
@@ -753,10 +770,11 @@ func podsCell(r Release) (string, string) {
 func pageData(s Snapshot) page {
 	p := page{Version: versionString(), Commit: s.Commit, K3sLatest: dashIfEmpty(s.K3sLatest), Errors: s.Errors}
 	if !s.Updated.IsZero() {
-		p.Updated = s.Updated.UTC().Format("2006-01-02 15:04:05 UTC")
+		// the server's zone as the text (no script), UTC in datetime: localTimeJS shows the browser's zone
+		p.Updated, p.UpdatedISO = s.Updated.Local().Format("2006-01-02 15:04:05 MST"), s.Updated.UTC().Format(time.RFC3339)
 	}
 	if !s.LatestUpdated.IsZero() {
-		p.LatestUpdated = s.LatestUpdated.UTC().Format("2006-01-02 15:04 UTC")
+		p.LatestUpdated, p.LatestUpdatedISO = s.LatestUpdated.Local().Format("2006-01-02 15:04 MST"), s.LatestUpdated.UTC().Format(time.RFC3339)
 	}
 	for _, r := range s.Releases {
 		row := pageRow{Folder: r.Folder, Name: r.Name, Namespace: r.Namespace,
@@ -835,7 +853,7 @@ h2 { font-size: 11px; font-weight: normal; color: #58a6ff; margin: 14px 0 2px; }
 <b>cluster status</b> — {{.Version}}</div>
 <pre><span class="prompt">$</span> helm-menu --serve <span class="dim"># read only, refreshes every minute</span>
 <span class="sum"><span>releases: {{.Total}}</span><span class="{{if .Upgrades}}warn{{else}}ok{{end}}">upgrades: {{.Upgrades}}</span><span class="{{if .NotReady}}err{{else}}ok{{end}}">not ready: {{.NotReady}}</span></span>
-<span class="dim">updated {{.Updated}}{{if .LatestUpdated}} · latest versions {{.LatestUpdated}}{{end}}{{if .Commit}} · repo {{.Commit}}{{end}}</span>
+<span class="dim">updated <time datetime="{{.UpdatedISO}}" data-sec>{{.Updated}}</time>{{if .LatestUpdated}} · latest versions <time datetime="{{.LatestUpdatedISO}}">{{.LatestUpdated}}</time>{{end}}{{if .Commit}} · repo {{.Commit}}{{end}}</span>
 <h2>## releases</h2><table>
 <tr><th>FOLDER</th><th>RELEASE</th><th>NAMESPACE</th><th>INSTALLED</th><th>PINNED</th><th>LATEST</th><th>STATUS</th><th>PODS</th></tr>
 {{range .Rows}}<tr><td>{{.Folder}}</td><td>{{.Name}}</td><td class="dim">{{.Namespace}}</td><td>{{.Installed}}</td><td class="{{.PinnedClass}}">{{.Pinned}}</td><td class="{{.LatestClass}}"{{if .LatestTitle}} title="{{.LatestTitle}}"{{end}}>{{.Latest}}</td><td class="{{.StatusClass}}">{{.Status}}</td><td class="{{.PodsClass}}">{{.Pods}}</td></tr>
@@ -847,6 +865,7 @@ h2 { font-size: 11px; font-weight: normal; color: #58a6ff; margin: 14px 0 2px; }
 {{end}}{{end}}{{if .Errors}}<h2>## errors</h2>{{range .Errors}}<span class="err">{{.}}</span>
 {{end}}{{end}}<span class="prompt">$</span> <span class="cursor"></span></pre>
 </div>
+<script>` + localTimeJS + `</script>
 </body>
 </html>
 `))

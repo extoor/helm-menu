@@ -7,3 +7,8 @@ forgejo:
 ingressRoute:
   enabled: true
   host: status.example.org
+networkPolicy:
+  apiServer:
+    cidrs: [10.0.0.11/32, 10.0.0.12/32]
+  git:
+    to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: forgejo } } }]

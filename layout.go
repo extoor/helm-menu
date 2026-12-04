@@ -1,8 +1,18 @@
 package main
 
-import tea "github.com/charmbracelet/bubbletea"
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
-// Resizable layout: panel sizes can be dragged with the mouse (borders) or changed with keys.
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+// Resizable layout: panel sizes can be dragged with the mouse (borders) or changed with keys. The sizes are kept
+// between runs in layoutPath() (read at start, written at exit when they changed); 0 means the default.
 
 const (
 	minPanelW = 24
@@ -79,6 +89,7 @@ func (m *model) handleMouseLayout(e tea.MouseMsg) bool {
 		case dragRunSplit:
 			if m.run != nil {
 				m.run.splitW = clamp(e.X+1, minPanelW, m.width-minPanelW)
+				m.runSplitW = m.run.splitW
 				m.run.resize(m.width, m.height)
 			}
 			return true
@@ -104,6 +115,7 @@ func (m *model) handleKeyLayout(k string) bool {
 		default:
 			return false
 		}
+		m.runSplitW = m.run.splitW
 		m.run.resize(m.width, m.height)
 		return true
 	}
@@ -123,4 +135,95 @@ func (m *model) handleKeyLayout(k string) bool {
 		return false
 	}
 	return true
+}
+
+// savedLayout is the user-resized panel sizes, in terminal cells (0 = default). They are clamped to the terminal when
+// used, so a size saved in a wide terminal still fits a narrow one.
+type savedLayout struct {
+	ListWidth, DetailsHeight, RunStagesWidth int
+}
+
+// layoutPath is ~/.config/helm-menu/layout (next to the config file).
+func layoutPath() string {
+	if p := configPath(); p != "" {
+		return filepath.Join(filepath.Dir(p), "layout")
+	}
+	return ""
+}
+
+var layoutKeys = []string{"list_width", "details_height", "run_stages_width"}
+
+func (l *savedLayout) field(key string) *int {
+	switch key {
+	case "list_width":
+		return &l.ListWidth
+	case "details_height":
+		return &l.DetailsHeight
+	case "run_stages_width":
+		return &l.RunStagesWidth
+	}
+	return nil
+}
+
+// loadLayout reads the saved sizes; a missing file or a bad line gives the default (0) for that size.
+func loadLayout(path string) savedLayout {
+	var l savedLayout
+	f, err := os.Open(path)
+	if err != nil {
+		return l
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), "=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if p := l.field(strings.TrimSpace(k)); p != nil && err == nil && n >= 0 && n <= 10000 {
+			*p = n
+		}
+	}
+	return l
+}
+
+// saveLayout writes the sizes through a temporary file, so a crash never leaves a half-written file.
+func saveLayout(path string, l savedLayout) error {
+	if path == "" {
+		return fmt.Errorf("no home directory")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("# helm-menu panel sizes in terminal cells (0 = default); written on exit, \"=\" in the TUI resets\n")
+	for _, k := range layoutKeys {
+		fmt.Fprintf(&b, "%s=%d\n", k, *l.field(k))
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".layout-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op after the rename
+	if _, err := tmp.WriteString(b.String()); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// layout returns the model's current sizes; withLayout sets them.
+func (m model) layout() savedLayout {
+	return savedLayout{ListWidth: m.leftW, DetailsHeight: m.detailH, RunStagesWidth: m.runSplitW}
+}
+
+func (m model) withLayout(l savedLayout) model {
+	m.leftW, m.detailH, m.runSplitW = l.ListWidth, l.DetailsHeight, l.RunStagesWidth
+	return m
 }

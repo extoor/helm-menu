@@ -152,7 +152,8 @@ type model struct {
 	run  *runState
 	spin spinner.Model
 
-	leftW, detailH int      // user-resized layout (0 = default)
+	leftW, detailH int      // user-resized layout (0 = default), kept between runs in layoutPath()
+	runSplitW      int      // user-resized stages panel width of the run screen (0 = default)
 	drag           dragKind // border being dragged with the mouse
 }
 
@@ -453,6 +454,8 @@ func (m model) updateActions(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.screen = screenList
 			return m, nil
 		}
+		rs.splitW = m.runSplitW
+		rs.resize(m.width, m.height)
 		m.run = rs
 		m.screen = screenRun
 		return m, tea.Batch(m.run.startNext(), m.spin.Tick)
@@ -821,7 +824,7 @@ func newRunState(r Release, a action, hasDiff bool, logDir string, w, h int) (*r
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		return nil, err
 	}
-	logPath := filepath.Join(logDir, fmt.Sprintf("%s-%s-%s.log", time.Now().Format("20060102-150405"), r.Namespace, r.Name))
+	logPath := filepath.Join(logDir, fmt.Sprintf("%s-%s-%s.log", time.Now().Format("20060102-150405Z0700"), r.Namespace, r.Name))
 	f, err := os.Create(logPath)
 	if err != nil {
 		return nil, err

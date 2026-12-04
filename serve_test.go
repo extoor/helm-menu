@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -169,8 +171,11 @@ func TestPageRender(t *testing.T) {
 			t.Errorf("page has no %q", want)
 		}
 	}
-	if strings.Contains(body, "<script>") {
-		t.Error("error text not escaped")
+	if strings.Count(body, "<script>") != 1 || !strings.Contains(body, "<script>"+localTimeJS+"</script>") {
+		t.Error("error text not escaped, or the page script differs from localTimeJS (its CSP hash would not match)")
+	}
+	if !strings.Contains(body, `<time datetime="2026-12-04T17:00:00Z" data-sec>`) {
+		t.Errorf("no <time datetime> in UTC for the update time")
 	}
 	rec = httptest.NewRecorder()
 	srv.handleJSON(rec, httptest.NewRequest("GET", "/api/status", nil))
@@ -204,8 +209,12 @@ func TestHandlerHardening(t *testing.T) {
 			t.Errorf("no %s header", k)
 		}
 	}
-	if csp := rec.Header().Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
-		t.Errorf("CSP allows scripts: %s", csp)
+	csp := rec.Header().Get("Content-Security-Policy")
+	sum := sha256.Sum256([]byte(localTimeJS))
+	want := "script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "';"
+	if !strings.Contains(csp, want) || strings.Contains(csp, "unsafe-eval") || strings.Count(csp, "unsafe-inline") != 1 ||
+		!strings.Contains(csp, "style-src 'unsafe-inline'") {
+		t.Errorf("CSP must allow only the local-time script by hash: %s", csp)
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader("x")))

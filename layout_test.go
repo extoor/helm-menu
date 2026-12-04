@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -79,5 +81,46 @@ func TestDefaultProportions(t *testing.T) {
 	small := model{width: 100, height: 30}
 	if w, h, _ := small.mainLayout(); w != 40 || h != 14 {
 		t.Fatalf("minimums: %d %d", w, h)
+	}
+}
+
+func TestLayoutSaveLoad(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "sub", "layout")
+	if got := loadLayout(p); got != (savedLayout{}) {
+		t.Fatalf("missing file: %+v", got)
+	}
+	want := savedLayout{ListWidth: 61, DetailsHeight: 0, RunStagesWidth: 50}
+	if err := saveLayout(p, want); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadLayout(p); got != want {
+		t.Fatalf("round trip: %+v, want %+v", got, want)
+	}
+	if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o644 {
+		t.Fatalf("mode: %v %v", st.Mode(), err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".layout-*")); len(left) != 0 {
+		t.Fatalf("temporary files left: %v", left)
+	}
+	// bad lines are ignored, the rest is read
+	os.WriteFile(p, []byte("list_width=abc\ndetails_height=-3\nrun_stages_width=40\nnoise\nfoo=1\nlist_width=99999\n"), 0o644)
+	if got := loadLayout(p); got != (savedLayout{RunStagesWidth: 40}) {
+		t.Fatalf("bad lines: %+v", got)
+	}
+}
+
+func TestLayoutAppliedAndClamped(t *testing.T) {
+	m := newModel(".", ".").withLayout(savedLayout{ListWidth: 500, DetailsHeight: 9})
+	m.width, m.height = 100, 30
+	leftW, detailH, _ := m.mainLayout()
+	if leftW != 100-minPanelW || detailH != 9 {
+		t.Fatalf("leftW %d detailH %d", leftW, detailH)
+	}
+	if m.layout() != (savedLayout{ListWidth: 500, DetailsHeight: 9}) {
+		t.Fatalf("layout() = %+v", m.layout())
+	}
+	m.handleKeyLayout("=")
+	if m.layout() != (savedLayout{}) {
+		t.Fatalf("reset: %+v", m.layout())
 	}
 }
