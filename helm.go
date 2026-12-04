@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -36,15 +37,8 @@ func helmOutput(ctx context.Context, args ...string) ([]byte, error) {
 
 // helmOutputEnv runs helm with extra environment variables (KEY=value) on top of the process environment.
 func helmOutputEnv(ctx context.Context, env []string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "helm", args...)
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
-	out, err := cmd.Output()
+	out, err := cmdOutput(ctx, "helm", "", env, "helm", args...)
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("helm %s: %s", strings.Join(args, " "), strings.TrimSpace(string(ee.Stderr)))
-		}
 		return nil, err
 	}
 	return out, nil
@@ -246,7 +240,8 @@ func exitCode(err error) int {
 	if err == nil {
 		return 0
 	}
-	if ee, ok := err.(*exec.ExitError); ok {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
 		return ee.ExitCode()
 	}
 	return -1

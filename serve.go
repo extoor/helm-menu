@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -60,6 +60,8 @@ type server struct {
 	refresh     time.Duration
 	latestEvery time.Duration
 
+	lastErrs map[string]bool // errors of the previous cycle: only new and cleared ones are logged
+
 	mu     sync.RWMutex
 	snap   Snapshot
 	latest map[string]latestEntry // by chart reference
@@ -89,9 +91,14 @@ func Serve(root string, src *ForgejoSource, addr string, opt ServeOptions) error
 	}
 	srv := &http.Server{Addr: addr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second,
-		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
-	log.Printf("%s: serving %s on %s (refresh %s, latest versions every %s)", versionString(), root, addr, refresh, latestEvery)
-	return srv.ListenAndServe()
+		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
+		ErrorLog: slog.NewLogLogger(lg("http").Handler(), slog.LevelWarn)}
+	lg("serve").Info("serving", "version", version, "commit", commit, "addr", addr, "root", root,
+		"forgejo", src != nil, "refresh", refresh, "latest_every", latestEvery,
+		"access_log", opt.AccessLog, "trust_proxy", opt.TrustProxy)
+	err := srv.ListenAndServe()
+	lg("serve").Error("server stopped", "err", err)
+	return err
 }
 
 // handler serves the page, the JSON and /healthz: GET and HEAD only, with headers that forbid scripts, framing and
@@ -133,6 +140,7 @@ func (s *server) loop() {
 func (s *server) collect(withLatest bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	start := time.Now()
 	var errs []string
 	if s.src != nil {
 		if _, err := s.src.Sync(ctx); err != nil {
@@ -156,6 +164,7 @@ func (s *server) collect(withLatest bool) {
 	}
 
 	if withLatest {
+		lstart := time.Now()
 		for _, e := range ensureRepos(ctx, rels) {
 			errs = append(errs, e)
 		}
@@ -173,7 +182,25 @@ func (s *server) collect(withLatest bool) {
 		s.latest, s.k3s = m, k
 		s.snap.LatestUpdated = time.Now()
 		s.mu.Unlock()
+		up, failed := 0, 0
+		for _, r := range rels {
+			if upgradable(r) {
+				up++
+			}
+			if r.LatestErr != "" {
+				failed++
+				lg("helm").Debug("latest version not found", "release", r.Key(), "chart", r.Chart, "err", r.LatestErr)
+			}
+		}
+		lg("serve").Info("latest versions looked up", "charts", len(m), "upgrades", up, "failed", failed,
+			"k3s", v, "k3s_err", k.err, "duration", time.Since(lstart).Round(time.Millisecond))
 	}
+	for i := range errs {
+		errs[i] = redactURLs(errs[i])
+	}
+	s.logErrors(errs)
+	lg("serve").Debug("collected", "releases", len(rels), "missing", len(miss), "nodes", len(nodes), "errors", len(errs),
+		"with_latest", withLatest, "duration", time.Since(start).Round(time.Millisecond))
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -189,6 +216,79 @@ func (s *server) collect(withLatest bool) {
 	s.snap.Errors = errs
 }
 
+// statusJSON is what /api/status shows: the columns and notes of the page, nothing more. Not the whole Release:
+// its args, pre / post commands and folder paths can hold secrets or tell how the cluster is set up.
+type statusJSON struct {
+	Updated       time.Time     `json:"updated"`
+	LatestUpdated time.Time     `json:"latestUpdated"`
+	Commit        string        `json:"commit"`
+	Releases      []releaseJSON `json:"releases"`
+	Missing       []missingJSON `json:"missing"`
+	Nodes         []NodeInfo    `json:"nodes"`
+	K3sLatest     string        `json:"k3sLatest"`
+	K3sErr        string        `json:"k3sErr,omitempty"`
+	Errors        []string      `json:"errors"`
+}
+
+type releaseJSON struct {
+	Folder     string     `json:"folder"`
+	Name       string     `json:"name"`
+	Namespace  string     `json:"namespace"`
+	Chart      string     `json:"chart"`
+	Repo       string     `json:"repo,omitempty"`
+	Pinned     string     `json:"pinned,omitempty"`
+	Installed  string     `json:"installed,omitempty"`
+	AppVersion string     `json:"appVersion,omitempty"`
+	Status     string     `json:"status"`
+	Latest     string     `json:"latest,omitempty"`
+	LatestErr  string     `json:"latestErr,omitempty"`
+	Images     []string   `json:"images,omitempty"`
+	Risks      []string   `json:"risks,omitempty"`
+	Workloads  []Workload `json:"workloads,omitempty"`
+}
+
+type missingJSON struct {
+	Folder string   `json:"folder"`
+	Values []string `json:"values"`
+}
+
+func publicStatus(s Snapshot) statusJSON {
+	out := statusJSON{Updated: s.Updated, LatestUpdated: s.LatestUpdated, Commit: s.Commit, Nodes: s.Nodes,
+		K3sLatest: s.K3sLatest, K3sErr: redactURLs(s.K3sErr), Releases: []releaseJSON{}, Missing: []missingJSON{},
+		Errors: []string{}}
+	for _, r := range s.Releases {
+		out.Releases = append(out.Releases, releaseJSON{Folder: r.Folder, Name: r.Name, Namespace: r.Namespace,
+			Chart: redactURLs(r.Chart), Repo: redactURLs(r.Repo), Pinned: r.Version, Installed: r.Installed,
+			AppVersion: r.AppVersion, Status: r.Status, Latest: r.Latest, LatestErr: redactURLs(r.LatestErr),
+			Images: r.Images, Risks: r.Risks, Workloads: r.Workloads})
+	}
+	for _, m := range s.Missing {
+		out.Missing = append(out.Missing, missingJSON{Folder: m.Folder, Values: m.Values})
+	}
+	for _, e := range s.Errors {
+		out.Errors = append(out.Errors, redactURLs(e))
+	}
+	return out
+}
+
+// logErrors writes the errors of a cycle once: warn when one appears, info when it is gone. The same error every
+// minute would only bury the rest of the log.
+func (s *server) logErrors(errs []string) {
+	now := map[string]bool{}
+	for _, e := range errs {
+		now[e] = true
+		if !s.lastErrs[e] {
+			lg("serve").Warn("collect error", "err", e)
+		}
+	}
+	for e := range s.lastErrs {
+		if !now[e] {
+			lg("serve").Info("collect error cleared", "err", e)
+		}
+	}
+	s.lastErrs = now
+}
+
 func (s *server) current() Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -199,7 +299,9 @@ func (s *server) handleJSON(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(s.current())
+	if err := enc.Encode(publicStatus(s.current())); err != nil {
+		lg("http").Debug("status JSON not sent", "err", err)
+	}
 }
 
 func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
@@ -209,7 +311,8 @@ func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	var buf bytes.Buffer
 	if err := pageTmpl.Execute(&buf, pageData(s.current())); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		lg("http").Error("page render failed", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -292,7 +395,7 @@ func fillLatestByRepo(ctx context.Context, rels []Release, dir string) {
 func setLatest(r *Release, v string, err error) {
 	r.Latest, r.LatestErr = v, ""
 	if err != nil {
-		r.LatestErr = err.Error()
+		r.LatestErr = redactURLs(err.Error())
 	}
 }
 
@@ -408,7 +511,7 @@ func applyWorkloadStatus(rels []Release, items []workloadStatus) {
 }
 
 func fillWorkloads(ctx context.Context, rels []Release) error {
-	out, err := exec.CommandContext(ctx, "kubectl", "get", "deployments,statefulsets,daemonsets", "-A", "-o", "json").Output()
+	out, err := cmdOutput(ctx, "kubectl", "", nil, "kubectl", "get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
 	if err != nil {
 		return cmdErr("kubectl get deployments,statefulsets,daemonsets", err)
 	}
@@ -423,7 +526,7 @@ func fillWorkloads(ctx context.Context, rels []Release) error {
 }
 
 func kubectlNodes(ctx context.Context) ([]NodeInfo, error) {
-	out, err := exec.CommandContext(ctx, "kubectl", "get", "nodes", "-o", "json").Output()
+	out, err := cmdOutput(ctx, "kubectl", "", nil, "kubectl", "get", "nodes", "-o", "json")
 	if err != nil {
 		return nil, cmdErr("kubectl get nodes", err)
 	}
@@ -491,12 +594,16 @@ func k3sStable(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	start := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
+		lg("serve").Debug("k3s channel request failed", "url", k3sChannelURL, "err", err)
 		return "", err
 	}
 	defer resp.Body.Close()
 	loc := resp.Header.Get("Location")
+	lg("serve").Debug("k3s channel", "url", k3sChannelURL, "status", resp.StatusCode, "location", loc,
+		"duration", time.Since(start).Round(time.Millisecond))
 	if loc == "" {
 		return "", fmt.Errorf("k3s channel: no redirect (HTTP %d)", resp.StatusCode)
 	}
@@ -587,6 +694,35 @@ func dashIfEmpty(s string) string {
 	return s
 }
 
+// latestClass, pinnedClass and statusClass say how a cell is coloured, the same on the status page and in --list:
+// ok (green), warn (yellow), err (red), dim (grey) or "" (plain).
+func latestClass(r Release) string {
+	switch {
+	case r.LatestErr != "":
+		return "err"
+	case upgradable(r):
+		return "warn"
+	}
+	return "dim"
+}
+
+func pinnedClass(r Release) string {
+	if r.Version != "" && r.Installed != "" && r.Version != r.Installed {
+		return "warn"
+	}
+	return ""
+}
+
+func statusClass(status string) string {
+	switch status {
+	case "deployed":
+		return "ok"
+	case "not installed":
+		return "dim"
+	}
+	return "err"
+}
+
 // podsCell sums the readiness of a release's workloads.
 func podsCell(r Release) (string, string) {
 	if r.Installed == "" {
@@ -625,27 +761,11 @@ func pageData(s Snapshot) page {
 	for _, r := range s.Releases {
 		row := pageRow{Folder: r.Folder, Name: r.Name, Namespace: r.Namespace,
 			Installed: dashIfEmpty(r.Installed), Pinned: dashIfEmpty(r.Version), Status: dashIfEmpty(r.Status)}
-		row.Latest = latestCell(r)
-		switch {
-		case r.LatestErr != "":
-			row.LatestClass, row.LatestTitle = "err", r.LatestErr
-		case upgradable(r):
-			row.LatestClass = "warn"
+		row.Latest, row.LatestClass, row.LatestTitle = latestCell(r), latestClass(r), r.LatestErr
+		if upgradable(r) {
 			p.Upgrades++
-		default:
-			row.LatestClass = "dim"
 		}
-		if r.Version != "" && r.Installed != "" && r.Version != r.Installed {
-			row.PinnedClass = "warn"
-		}
-		switch r.Status {
-		case "deployed":
-			row.StatusClass = "ok"
-		case "not installed":
-			row.StatusClass = "dim"
-		default:
-			row.StatusClass = "err"
-		}
+		row.PinnedClass, row.StatusClass = pinnedClass(r), statusClass(r.Status)
 		row.Pods, row.PodsClass = podsCell(r)
 		if row.PodsClass == "warn" || row.PodsClass == "err" || row.StatusClass == "err" {
 			p.NotReady++

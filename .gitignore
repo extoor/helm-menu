@@ -3,3 +3,4 @@
 # local values with real hosts and names (never committed)
 /deploy/local/
 .DS_Store
+/helm-menu

@@ -70,12 +70,17 @@ func (f *ForgejoSource) get(ctx context.Context, u string) ([]byte, error) {
 	if f.Token != "" {
 		req.Header.Set("Authorization", "token "+f.Token)
 	}
+	start := time.Now()
+	where := strings.TrimPrefix(strings.SplitN(u, "?", 2)[0], f.BaseURL) // the path only; the token is a header
 	resp, err := f.client.Do(req)
 	if err != nil {
+		lg("forgejo").Debug("request failed", "path", where, "err", err)
 		return nil, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	lg("forgejo").Debug("request", "path", where, "status", resp.StatusCode, "bytes", len(body),
+		"duration", time.Since(start).Round(time.Millisecond))
 	if err != nil {
 		return nil, err
 	}
@@ -165,11 +170,13 @@ func wanted(files []string, prefix string) (descriptors, values []string) {
 
 // Sync downloads the helm.yaml files of the newest commit, if it changed. Returns the commit.
 func (f *ForgejoSource) Sync(ctx context.Context) (string, error) {
+	start := time.Now()
 	sha, err := f.commit(ctx)
 	if err != nil {
 		return f.last, err
 	}
 	if sha == f.last {
+		lg("forgejo").Debug("unchanged", "repo", f.Owner+"/"+f.Repo, "ref", f.Ref, "commit", short(sha))
 		return sha, nil
 	}
 	files, err := f.tree(ctx, sha)
@@ -220,8 +227,17 @@ func (f *ForgejoSource) Sync(ctx context.Context) (string, error) {
 	if f.last != "" {
 		_ = os.RemoveAll(filepath.Join(f.Dir, f.last))
 	}
+	lg("forgejo").Info("synced", "repo", f.Owner+"/"+f.Repo, "ref", f.Ref, "path", f.Path, "commit", short(sha),
+		"previous", short(f.last), "descriptors", len(descs), "values", len(vals), "duration", time.Since(start).Round(time.Millisecond))
 	f.last = sha
 	return sha, nil
+}
+
+func short(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
 }
 
 func writeMirror(dir, p string, body []byte) error {

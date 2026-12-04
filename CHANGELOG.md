@@ -3,6 +3,22 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.14.0 — 2026-12-04
+
+- Structured logs (`log/slog`) with a level per component: `--log-level` / `HELM_MENU_LOG_LEVEL`
+  (`info,forgejo=debug`; components `main`, `serve`, `forgejo`, `helm`, `kubectl`, `http`) and `--log-format` /
+  `HELM_MENU_LOG_FORMAT` (`text` or `json`). In `debug`: every helm / kubectl command with its time, every Forgejo
+  API request, every collect cycle. A collect error is logged once when it appears and once when it is gone. The TUI
+  logs to `<logs>/helm-menu.log`.
+- `--list` is coloured like the TUI on a terminal; `--color auto|always|never` (`auto` honours `NO_COLOR`).
+- Security: `/api/status` showed every field of a release, including `args`, the `pre` / `post` commands and the
+  folder paths; it now shows only the page's columns and notes. User names and passwords in URLs (a `repo:` with
+  `https://user:pass@…`) are replaced with `redacted` in errors on the page, in the JSON and in the log; secret flag
+  values in logged command lines are written as `***`.
+- A locally built binary committed by mistake in 0.12.2 is removed from the tree and ignored; CI fails on binary or
+  large files. kubeconform in CI is pinned (v0.8.0).
+- Chart 0.3.0: `log.level` (`info`), `log.format` (`text`).
+
 ## 0.13.0 — 2026-12-04
 
 - `--serve` access log in the Apache Combined Log Format on stdout (`--access-log`, on by default; `/healthz` is not

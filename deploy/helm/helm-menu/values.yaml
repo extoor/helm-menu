@@ -15,6 +15,13 @@ serve:
   # client address from the last X-Forwarded-For entry: right behind Traefik (the NetworkPolicy lets only Traefik in)
   trustProxy: true
 
+# Logs of the app on stderr (the access log stays on stdout).
+log:
+  # debug, info, warn or error, and per component (main, serve, forgejo, helm, kubectl, http):
+  # e.g. "info,forgejo=debug" shows every Forgejo request, "info,helm=debug,kubectl=debug" every command with its time
+  level: info
+  format: text   # text (key=value) or json
+
 # Where the <folder>/helm.yaml release descriptions come from: set forgejo.url (recommended for Forgejo / Gitea:
 # only the helm.yaml files are fetched through the API, one container) or git.repo (any Git server: git-sync).
 forgejo:

@@ -3,12 +3,10 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,6 +28,7 @@ func main() {
 	setRoot := flag.String("set-root", "", "save this repo as the default (config file) and exit")
 	logDir := flag.String("logs", "", "log directory (default: <root>/logs/helm-menu)")
 	list := flag.Bool("list", false, "print the discovered releases and exit (no TUI)")
+	color := flag.String("color", "auto", "--list: colours: auto (only on a terminal, off with $NO_COLOR), always or never")
 	showVersion := flag.Bool("version", false, "print version (and the resolved repo) and exit")
 	serve := flag.String("serve", "", "serve a read-only web status page on this address (e.g. :8080) instead of the TUI")
 	refresh := flag.Duration("refresh", time.Minute, "--serve: how often to re-read the repo and the cluster")
@@ -41,7 +40,17 @@ func main() {
 	forgejoRef := flag.String("forgejo-ref", "main", "--forgejo: branch, tag or commit")
 	forgejoPath := flag.String("forgejo-path", "", "--forgejo: folder inside the repository that holds the release folders")
 	forgejoDir := flag.String("forgejo-dir", filepath.Join(os.TempDir(), "helm-menu-forgejo"), "--forgejo: local folder for the downloaded files")
+	logLevel := flag.String("log-level", envOr(EnvLogLevel, "info"), "log levels: debug, info, warn or error, and per component (main, serve, forgejo, helm, kubectl, http), e.g. info,forgejo=debug; default $"+EnvLogLevel+" or info")
+	logFormat := flag.String("log-format", envOr(EnvLogFormat, "text"), "log format: text (key=value) or json; default $"+EnvLogFormat+" or text")
 	flag.Parse()
+
+	spec, err := ParseLogSpec(*logLevel)
+	if err != nil {
+		fail(err)
+	}
+	if err := SetupLogging(os.Stderr, spec, *logFormat); err != nil {
+		fail(err)
+	}
 
 	if *setRoot != "" {
 		abs, _, err := ResolveRoot(*setRoot)
@@ -69,6 +78,7 @@ func main() {
 		return
 	}
 	abs, source, err := ResolveRoot(*root)
+	lg("main").Debug("repo resolved", "root", abs, "source", source, "err", err)
 	if *showVersion {
 		fmt.Println(versionString())
 		if err != nil {
@@ -94,11 +104,25 @@ func main() {
 	}
 
 	if *list {
+		styles, err := newListStyles(os.Stdout, *color)
+		if err != nil {
+			fail(err)
+		}
 		fmt.Printf("repo: %s (from %s)\n", abs, source)
-		printList(abs)
+		printList(abs, styles)
 		return
 	}
 
+	// the TUI owns the terminal: its log goes to a file next to the run logs
+	if f, err := openLogFile(ld); err != nil {
+		fail(err)
+	} else {
+		defer f.Close()
+		if err := SetupLogging(f, spec, *logFormat); err != nil {
+			fail(err)
+		}
+	}
+	lg("main").Info("TUI started", "version", version, "root", abs, "log_level", spec.String())
 	m := newModel(abs, ld)
 	m.rootSource = source
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run(); err != nil {
@@ -106,32 +130,19 @@ func main() {
 	}
 }
 
-func printList(root string) {
-	rels, miss, errs := Discover(root)
-	ctx := context.Background()
-	if err := FillInstalled(ctx, rels); err != nil {
-		fmt.Fprintln(os.Stderr, "helm list:", err)
+func envOr(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
 	}
-	FillImages(ctx, rels)
-	FillLatest(ctx, rels)
-	fmt.Printf("%-30s %-24s %-22s %-14s %-12s %-14s %s\n", "FOLDER", "RELEASE", "NAMESPACE", "INSTALLED", "PINNED", "LATEST", "STATUS")
-	for _, r := range rels {
-		fmt.Printf("%-30s %-24s %-22s %-14s %-12s %-14s %s\n", r.Folder, r.Name, r.Namespace, dash(r.Installed), dash(r.Version), latestCell(r), r.Status)
+	return def
+}
+
+// openLogFile opens <dir>/helm-menu.log for appending, readable by the owner only.
+func openLogFile(dir string) (*os.File, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
 	}
-	for _, r := range rels {
-		for _, rk := range r.Risks {
-			fmt.Printf("! %s: %s\n", r.Name, rk)
-		}
-		if r.ImageMismatch() {
-			fmt.Printf("⚠ %s: chart default app %s, but running %s (image tag set in values)\n", r.Name, r.AppVersion, strings.Join(r.MainImages(), ", "))
-		}
-	}
-	for _, m := range miss {
-		fmt.Printf("%-30s (no %s; values: %v)\n", m.Folder, DescriptorFile, m.Values)
-	}
-	for _, e := range errs {
-		fmt.Fprintln(os.Stderr, "error:", e)
-	}
+	return os.OpenFile(filepath.Join(dir, "helm-menu.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 }
 
 func fail(err error) {

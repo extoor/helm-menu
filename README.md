@@ -50,10 +50,12 @@ Each archive has a build provenance attestation (built by this repository's work
 ```bash
 make build                      # bin/helm-menu (static, Go only)
 bin/helm-menu --root ~/src/<repo>
-bin/helm-menu --list            # plain table, no TUI
+bin/helm-menu --list            # plain table, no TUI, coloured on a terminal
+bin/helm-menu --list --color=always | less -R
 ```
 
-Flags: `--root <dir>`, `--set-root <dir>`, `--logs <dir>`, `--list`, `--version`, and the `--serve` flags below.
+Flags: `--root <dir>`, `--set-root <dir>`, `--logs <dir>`, `--list`, `--color auto|always|never` (`--list`; `auto`
+colours only a terminal and honours `NO_COLOR`), `--version`, the [log flags](#logs) and the `--serve` flags below.
 
 Keys: `↑↓`/`jk` select • `enter` actions • `r` refresh versions • `R` `helm repo update` + refresh • `q` quit.
 Resize panels: drag a border with the mouse, or `<` `>` width, `{` `}` details height, `=` reset.
@@ -134,7 +136,7 @@ HELM_MENU_FORGEJO_TOKEN=<token> helm-menu --serve :8080 \
 | Path | |
 |---|---|
 | `/` | the page (refreshes itself every minute) |
-| `/api/status` | the same data as JSON |
+| `/api/status` | the same data as JSON (the page's columns and notes only: no `args`, `pre` / `post` steps or paths) |
 | `/healthz` | liveness / readiness |
 
 | Flag | Default | |
@@ -194,8 +196,36 @@ kubectl apply -f deploy/argocd/image-updater.yaml
   enabled by default: ingress only from Traefik, egress only to DNS, 443, 6443, 3000 and 22).
 - **Forgejo token:** create it for a dedicated user that can read only this one repository, scope
   `read:repository` only. Values files are never downloaded, only `helm.yaml`.
+- User names and passwords in URLs (`https://user:pass@charts.example.org`) are replaced with `redacted` in every error
+  on the page, in `/api/status` and in the log; the values of `--set*`, `--password`, `--username` and `--token` in a
+  logged command line are written as `***`. The Forgejo token is sent as a header and never logged.
 - Downloads in the image (helm, kubectl) are checked against pinned SHA-256 sums; CI runs `govulncheck`, gitleaks over
   the whole history and Dependabot keeps actions, modules and base images current.
+
+## Logs
+
+Logs are structured (`log/slog`), one record per event, with a level per component:
+
+| Flag | Environment | Default | |
+|---|---|---|---|
+| `--log-level` | `HELM_MENU_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`, and per component: `info,forgejo=debug` |
+| `--log-format` | `HELM_MENU_LOG_FORMAT` | `text` | `text` (key=value) or `json` |
+
+| Component | `info` | `debug` adds |
+|---|---|---|
+| `main` | TUI start | which repository was picked and why |
+| `serve` | start with its settings, latest-version lookups (count, upgrades, time), a collect error when it appears (`warn`) and when it is gone | every collect cycle (releases, nodes, errors, time), the K3s channel request |
+| `forgejo` | a sync to a new commit (commit, files, time) | every API request (path, status, bytes, time), "unchanged" |
+| `helm` | failed commands (`warn`) | every command with its time and output size, charts whose latest version was not found |
+| `kubectl` | failed commands (`warn`) | every command with its time and output size |
+| `http` | server errors (`warn`), page render errors | |
+
+`--serve` and `--list` log to stderr (the `--serve` access log stays on stdout); the TUI owns the terminal, so it logs
+to `<logs>/helm-menu.log` (mode 0600). In the chart: `log.level` and `log.format`.
+
+```bash
+helm-menu --serve :8080 --log-level info,forgejo=debug,helm=debug --log-format json
+```
 
 ## Build
 

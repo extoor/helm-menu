@@ -1,4 +1,7 @@
 # Every optional part on, for helm lint and kubeconform in CI.
+log:
+  level: info,forgejo=debug,helm=debug
+  format: json
 git:
   repo: ssh://git@git.example.org:22/org/infra.git
   path: clusters/main

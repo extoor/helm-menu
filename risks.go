@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
+
 	"sort"
 	"strings"
 
@@ -98,8 +98,8 @@ func RolloutRisks(manifest []byte, namespace string, lookup pvcModes) []string {
 // kubectlPVCModes reads spec.accessModes of an existing PVC.
 func kubectlPVCModes(ctx context.Context) pvcModes {
 	return func(namespace, name string) []string {
-		out, err := exec.CommandContext(ctx, "kubectl", "-n", namespace, "get", "pvc", name,
-			"-o", "jsonpath={.spec.accessModes[*]}").Output()
+		out, err := cmdOutput(ctx, "kubectl", "", nil, "kubectl", "-n", namespace, "get", "pvc", name,
+			"-o", "jsonpath={.spec.accessModes[*]}")
 		if err != nil {
 			return nil
 		}
@@ -116,13 +116,8 @@ func RenderedRisks(ctx context.Context, r Release, version string) ([]string, er
 	}
 	args = append(args, valuesArgs(r)...)
 	args = append(args, r.Args...)
-	cmd := exec.CommandContext(ctx, "helm", args...)
-	cmd.Dir = r.Dir
-	out, err := cmd.Output()
+	out, err := cmdOutput(ctx, "helm", r.Dir, nil, "helm", args...)
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("helm template: %s", strings.TrimSpace(string(ee.Stderr)))
-		}
 		return nil, err
 	}
 	return RolloutRisks(out, r.Namespace, kubectlPVCModes(ctx)), nil

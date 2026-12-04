@@ -46,6 +46,8 @@ spec:
             - --latest-every={{ .Values.serve.latestEvery }}
             - --access-log={{ .Values.serve.accessLog }}
             - --trust-proxy={{ .Values.serve.trustProxy }}
+            - {{ printf "--log-level=%s" .Values.log.level | quote }}
+            - {{ printf "--log-format=%s" .Values.log.format | quote }}
           {{- if and .Values.forgejo.url .Values.forgejo.tokenSecret }}
           env:
             - name: HELM_MENU_FORGEJO_TOKEN

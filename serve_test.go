@@ -281,3 +281,36 @@ func TestFillLatestByRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusJSONPublicOnly(t *testing.T) {
+	s := Snapshot{
+		Releases: []Release{{ReleaseSpec: ReleaseSpec{Name: "db", Namespace: "db", Chart: "r/db",
+			Repo: "https://bob:s3cret@charts.example.org/", Args: []string{"--set", "pw=s3cret"},
+			Pre: []Hook{{Name: "secret", Run: "kubectl create secret generic x --from-literal=pw=s3cret"}}},
+			Folder: "apps/db", Dir: "/srv/private/apps/db", Status: "deployed",
+			LatestErr: "chart r/db not found in https://bob:s3cret@charts.example.org/"}},
+		Errors: []string{"helm repo add: https://bob:s3cret@charts.example.org/ 401"},
+	}
+	srv := &server{snap: s}
+	rec := httptest.NewRecorder()
+	srv.handleJSON(rec, httptest.NewRequest("GET", "/api/status", nil))
+	body := rec.Body.String()
+	for _, bad := range []string{"s3cret", "bob", "/srv/private", "from-literal", "--set"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("/api/status shows %q:\n%s", bad, body)
+		}
+	}
+	for _, want := range []string{`"repo": "https://redacted@charts.example.org/"`, `"folder": "apps/db"`, `"status": "deployed"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/api/status has no %s:\n%s", want, body)
+		}
+	}
+}
+
+func TestRedactURLs(t *testing.T) {
+	got := redactURLs(`Error: looks like "https://u:p@h.example.org/x" is not valid; oci://tok@reg.example.org/c and https://ok.example.org/`)
+	want := `Error: looks like "https://redacted@h.example.org/x" is not valid; oci://redacted@reg.example.org/c and https://ok.example.org/`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

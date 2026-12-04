@@ -29,6 +29,12 @@ jobs:
       - run: go test -race ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      # nothing built locally gets committed: a binary holds the builder's paths and user name
+      - name: no binaries or large files
+        run: |
+          bad=$(git ls-files -z | xargs -0 file --mime-type | grep -Ev ': +(text/|image/svg|application/json|inode/x-empty)' || true)
+          big=$(git ls-files -z | xargs -0 stat -c '%s %n' | awk '$1 > 1048576')
+          [ -z "$bad$big" ] || { printf '::error::binary or large files tracked:\n%s\n%s\n' "$bad" "$big"; exit 1; }
       # every change raises VERSION and starts CHANGELOG.md with it
       - name: VERSION and CHANGELOG
         run: |
@@ -59,7 +65,7 @@ jobs:
       - name: kubeconform (Traefik and cert-manager schemas from the CRDs catalog)
         run: |
           go_bin=$(mktemp -d)
-          GOBIN=$go_bin go install github.com/yannh/kubeconform/cmd/kubeconform@latest
+          GOBIN=$go_bin go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
           for f in deploy/helm/helm-menu/ci/*-values.yaml; do
             helm template status deploy/helm/helm-menu -f "$f" | "$go_bin/kubeconform" -strict -summary \
               -schema-location default \
