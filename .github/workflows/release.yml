@@ -1,5 +1,8 @@
-# A tag vX.Y.Z: static binaries for macOS and Linux (arm64, amd64) + SHA256SUMS as a GitHub Release,
-# with the CHANGELOG.md section of that version as the notes. The images come from images.yml.
+# A tag vX.Y.Z: GoReleaser (.goreleaser.yaml) builds archives helm-menu_<version>_<os>_<arch>.tar.gz (static binary,
+# LICENSE, READMEs, CHANGELOG) for macOS and Linux (arm64, amd64) + SHA256SUMS and publishes the GitHub Release, with
+# the CHANGELOG.md section of that version as the notes. The archives get a build provenance attestation:
+#   gh attestation verify helm-menu_<version>_<os>_<arch>.tar.gz -R extoor/helm-menu
+# The images come from images.yml.
 name: release
 
 on:
@@ -7,13 +10,19 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  binaries:
+  goreleaser:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the release
+      id-token: write        # sign the provenance attestation (Sigstore)
+      attestations: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0     # GoReleaser needs the tags
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -22,19 +31,18 @@ jobs:
         run: |
           v=${GITHUB_REF_NAME#v}
           [ "$v" = "$(cat VERSION)" ] || { echo "::error::tag $GITHUB_REF_NAME, VERSION $(cat VERSION)"; exit 1; }
-          awk -v v="$v" '$1=="##" && $2==v {on=1; next} $1=="##" && on {exit} on' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "::error::no '## $v' section in CHANGELOG.md"; exit 1; }
+          awk -v v="$v" '$1=="##" && $2==v {on=1; next} $1=="##" && on {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::no '## $v' section in CHANGELOG.md"; exit 1; }
 
-      - name: Build
-        run: |
-          go test ./...
-          make dist VERSION="${GITHUB_REF_NAME#v}" COMMIT="$(git rev-parse --short HEAD)" \
-            DATE="$(git log -1 --format=%cs)"
-          cd dist && sha256sum helm-menu-* > SHA256SUMS && cat SHA256SUMS
+      - run: go test ./...
 
-      - name: Release
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.4
+          args: release --clean --release-notes ${{ runner.temp }}/notes.md
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --title "helm-menu ${GITHUB_REF_NAME#v}" \
-            --notes-file notes.md --verify-tag
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz

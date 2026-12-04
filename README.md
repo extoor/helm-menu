@@ -31,16 +31,19 @@ The screenshots use made-up data.
 
 ## Install
 
-Static binaries for macOS and Linux (arm64, amd64) are attached to every
+Archives for macOS and Linux (arm64, amd64) are attached to every
 [release](https://github.com/extoor/helm-menu/releases), with `SHA256SUMS`:
 
 ```bash
-v=0.12.0; f=helm-menu-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+v=0.12.1; f=helm-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
 curl -fLO https://github.com/extoor/helm-menu/releases/download/v$v/$f
 curl -fL https://github.com/extoor/helm-menu/releases/download/v$v/SHA256SUMS | grep " $f\$" | shasum -a 256 -c
-install -m 755 $f ~/bin/helm-menu && rm $f
+tar -xzf $f helm-menu && install -m 755 helm-menu ~/bin/helm-menu && rm helm-menu $f
 helm-menu --set-root ~/src/<repo>   # once
 ```
+
+Each archive has a build provenance attestation (built by this repository's workflow from that tag):
+`gh attestation verify $f -R extoor/helm-menu`.
 
 ## Run the TUI
 
@@ -203,6 +206,8 @@ make install  # go install into $GOBIN
 make test vet
 ```
 
+Release archives are built only by GitHub Actions with GoReleaser ([release.yml](.github/workflows/release.yml),
+[.goreleaser.yaml](.goreleaser.yaml)) on a `vX.Y.Z` tag; `goreleaser release --snapshot --clean` is a local dry run.
 Container images are built only by GitHub Actions ([images.yml](.github/workflows/images.yml)): `sha-<commit>` and
 `latest` from `main`, `X.Y.Z` / `X.Y` from `vX.Y.Z` tags, and a weekly rebuild for base image fixes.
 

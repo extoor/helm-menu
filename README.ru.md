@@ -31,16 +31,19 @@
 
 ## Установка
 
-К каждому [релизу](https://github.com/extoor/helm-menu/releases) приложены статические бинарники для macOS и Linux
-(arm64, amd64) и `SHA256SUMS`:
+К каждому [релизу](https://github.com/extoor/helm-menu/releases) приложены архивы для macOS и Linux (arm64, amd64)
+и `SHA256SUMS`:
 
 ```bash
-v=0.12.0; f=helm-menu-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+v=0.12.1; f=helm-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
 curl -fLO https://github.com/extoor/helm-menu/releases/download/v$v/$f
 curl -fL https://github.com/extoor/helm-menu/releases/download/v$v/SHA256SUMS | grep " $f\$" | shasum -a 256 -c
-install -m 755 $f ~/bin/helm-menu && rm $f
+tar -xzf $f helm-menu && install -m 755 helm-menu ~/bin/helm-menu && rm helm-menu $f
 helm-menu --set-root ~/src/<repo>   # один раз
 ```
+
+У каждого архива есть подпись происхождения сборки (собран workflow этого репозитория из этого тега):
+`gh attestation verify $f -R extoor/helm-menu`.
 
 ## Запуск TUI
 
@@ -205,6 +208,8 @@ make install  # go install в $GOBIN
 make test vet
 ```
 
+Архивы релизов собирает только GitHub Actions с GoReleaser ([release.yml](.github/workflows/release.yml),
+[.goreleaser.yaml](.goreleaser.yaml)) по тегу `vX.Y.Z`; `goreleaser release --snapshot --clean` — локальный пробный прогон.
 Образы контейнеров собирает только GitHub Actions ([images.yml](.github/workflows/images.yml)): `sha-<commit>` и
 `latest` из `main`, `X.Y.Z` / `X.Y` из тегов `vX.Y.Z` и еженедельная пересборка ради исправлений в базовом образе.
 

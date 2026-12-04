@@ -1,0 +1,48 @@
+# GoReleaser (https://goreleaser.com), run by .github/workflows/release.yml on a vX.Y.Z tag: static binaries for macOS and
+# Linux (arm64, amd64) in archives helm-menu_<version>_<os>_<arch>.tar.gz, SHA256SUMS, the GitHub Release.
+# The container images are built by images.yml, not here. Local dry run: goreleaser release --snapshot --clean
+version: 2
+
+project_name: helm-menu
+
+builds:
+  - id: helm-menu
+    binary: helm-menu
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # the same build info as the Makefile; the date is the commit's, so a rebuild gives the same binary
+    ldflags: -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }} -X main.date={{ slice .CommitDate 0 10 }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# Owner root and the commit time on every file: the archives carry no local user name and do not depend on when or
+# where the repository was checked out (reproducible).
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    builds_info:
+      owner: root
+      group: root
+      mode: 0755
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info: &doc { owner: root, group: root, mode: 0644, mtime: "{{ .CommitDate }}" }
+      - src: README.md
+        info: *doc
+      - src: README.ru.md
+        info: *doc
+      - src: CHANGELOG.md
+        info: *doc
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+# release notes come from CHANGELOG.md (--release-notes in the workflow), not from the git log
+changelog:
+  disable: true
+
+release:
+  name_template: "helm-menu {{ .Version }}"

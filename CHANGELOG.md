@@ -3,6 +3,14 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.12.1 — 2026-12-04
+
+- Releases are built by [GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`): archives
+  `helm-menu_<version>_<os>_<arch>.tar.gz` with the binary, LICENSE, READMEs and CHANGELOG, `SHA256SUMS` over the
+  archives, reproducible builds (commit date as the build date and file time). Each archive has a build provenance
+  attestation: `gh attestation verify <archive> -R extoor/helm-menu`.
+- CI: govulncheck v1.10.0 (v1.1.4 panicked on the Go 1.27 standard library).
+
 ## 0.12.0 — 2026-12-04
 
 - `--serve <addr>`: a read-only web status page in terminal style (`/`), the same data as JSON (`/api/status`) and
