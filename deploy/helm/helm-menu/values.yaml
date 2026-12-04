@@ -84,9 +84,10 @@ networkPolicy:
 # It counts against the memory limit of the pod.
 tmpSize: 128Mi
 
+# --serve runs one helm process at a time (~150-200 MB each) next to /tmp in memory
 resources:
-  requests: { cpu: 20m, memory: 96Mi }
-  limits: { memory: 384Mi }
+  requests: { cpu: 20m, memory: 128Mi }
+  limits: { memory: 512Mi }
 
 podAnnotations: {}
 nodeSelector: {}

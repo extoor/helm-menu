@@ -213,3 +213,71 @@ func TestHandlerHardening(t *testing.T) {
 		t.Errorf("POST / = %d, Allow %q", rec.Code, rec.Header().Get("Allow"))
 	}
 }
+
+// fakeHelm puts a helm stub on PATH that logs each call (args + the repositories file it was given) and answers
+// `search repo` and `show chart`.
+func fakeHelm(t *testing.T) (logFile string) {
+	t.Helper()
+	dir := t.TempDir()
+	logFile = filepath.Join(dir, "calls.log")
+	script := `#!/bin/sh
+echo "$* | cfg=$(cat "$HELM_REPOSITORY_CONFIG" 2>/dev/null | tr '\n' ' ')" >> "` + logFile + `"
+case "$1 $2" in
+  "search repo") case "$3" in
+      argo/) echo '[{"name":"argo/argo-cd","version":"9.1.0"},{"name":"argo/argo-workflows","version":"1.0.0"}]' ;;
+      *) echo '[]' ;;
+    esac ;;
+  "show chart") printf 'name: x\nversion: 2.0.0\n' ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "helm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return logFile
+}
+
+func TestFillLatestByRepo(t *testing.T) {
+	logFile := fakeHelm(t)
+	rels := []Release{
+		{ReleaseSpec: ReleaseSpec{Name: "cd", Chart: "argo/argo-cd", Repo: "https://argo.example.org"}},
+		{ReleaseSpec: ReleaseSpec{Name: "wf", Chart: "argo/argo-workflows", Repo: "https://argo.example.org"}},
+		{ReleaseSpec: ReleaseSpec{Name: "x", Chart: "other/x", Repo: "https://other.example.org"}},
+		{ReleaseSpec: ReleaseSpec{Name: "y", Chart: "norepo/y"}},
+		{ReleaseSpec: ReleaseSpec{Name: "o", Chart: "oci://registry.example.org/charts/o"}},
+	}
+	if errs := ensureRepos(context.Background(), rels); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	fillLatestByRepo(context.Background(), rels, t.TempDir())
+	if rels[0].Latest != "9.1.0" || rels[1].Latest != "1.0.0" {
+		t.Errorf("argo: %+v %+v", rels[0], rels[1])
+	}
+	if rels[2].Latest != "" || !strings.Contains(rels[2].LatestErr, "not found") {
+		t.Errorf("other: %q %q", rels[2].Latest, rels[2].LatestErr)
+	}
+	if !strings.Contains(rels[3].LatestErr, "no repo: URL") {
+		t.Errorf("norepo: %q", rels[3].LatestErr)
+	}
+	if rels[4].Latest != "2.0.0" {
+		t.Errorf("oci: %+v", rels[4])
+	}
+	b, _ := os.ReadFile(logFile)
+	log := string(b)
+	for _, want := range []string{"repo update argo |", "repo update other |", "search repo argo/ -o json | cfg=apiVersion: \"\" repositories:     - name: argo       url: https://argo.example.org"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("no call %q in:\n%s", want, log)
+		}
+	}
+	if n := strings.Count(log, "search repo argo/"); n != 1 {
+		t.Errorf("argo searched %d times, want once", n)
+	}
+	if strings.Contains(log, "repo update |") {
+		t.Errorf("an update of all repositories at once:\n%s", log)
+	}
+	for _, line := range strings.Split(log, "\n") {
+		if strings.HasPrefix(line, "search repo argo/") && strings.Contains(line, "other.example.org") {
+			t.Errorf("another repository in the argo search: %s", line)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -71,6 +72,7 @@ func Serve(root string, src *ForgejoSource, addr string, refresh, latestEvery ti
 	if src != nil {
 		root = src.Root()
 	}
+	helmJobs = 1 // one helm process at a time: the pod has a small memory limit
 	s := &server{root: root, src: src, refresh: refresh, latestEvery: latestEvery, latest: map[string]latestEntry{}}
 	go s.loop()
 	srv := &http.Server{Addr: addr, Handler: s.handler(),
@@ -145,7 +147,7 @@ func (s *server) collect(withLatest bool) {
 		for _, e := range ensureRepos(ctx, rels) {
 			errs = append(errs, e)
 		}
-		FillLatest(ctx, rels)
+		fillLatestByRepo(ctx, rels, filepath.Join(os.TempDir(), "helm-menu-repos"))
 		m := map[string]latestEntry{}
 		for _, r := range rels {
 			m[r.Chart] = latestEntry{r.Latest, r.LatestErr}
@@ -204,26 +206,115 @@ func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
 
 // ---- data sources ----
 
-// ensureRepos adds the helm repos named in helm.yaml (`repo:`) and refreshes their indexes.
+// ensureRepos adds the helm repos named in helm.yaml (`repo:`) and refreshes their indexes one at a time:
+// `helm repo update` without names downloads and parses every index at once, too much memory for a small pod.
 func ensureRepos(ctx context.Context, rels []Release) []string {
 	var errs []string
+	var names []string
 	added := map[string]bool{}
 	for _, r := range rels {
 		name := r.RepoName()
-		if name == "" || r.Repo == "" || added[name] {
+		if name == "" || r.Repo == "" || r.IsOCI() || added[name] {
 			continue
 		}
 		added[name] = true
+		names = append(names, name)
 		if _, err := helmOutput(ctx, "repo", "add", "--force-update", name, r.Repo); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}
-	if len(added) > 0 {
-		if _, err := helmOutput(ctx, "repo", "update"); err != nil {
+	sort.Strings(names)
+	for _, name := range names {
+		if _, err := helmOutput(ctx, "repo", "update", name); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}
 	return errs
+}
+
+// fillLatestByRepo looks up the latest chart versions with one `helm search repo <repo>/` per repository, one at a
+// time, each with a repositories file that lists only that repository: helm then loads one index instead of all of
+// them (several MB to tens of MB each). OCI charts are looked up one by one with `helm show chart`.
+func fillLatestByRepo(ctx context.Context, rels []Release, dir string) {
+	byRepo := map[string][]int{}
+	urls := map[string]string{}
+	var names []string
+	for i := range rels {
+		r := rels[i]
+		if r.IsOCI() {
+			c, cancel := context.WithTimeout(ctx, 60*time.Second)
+			v, err := LatestVersion(c, r)
+			cancel()
+			setLatest(&rels[i], v, err)
+			continue
+		}
+		name := r.RepoName()
+		if _, ok := byRepo[name]; !ok {
+			names = append(names, name)
+		}
+		byRepo[name] = append(byRepo[name], i)
+		if r.Repo != "" {
+			urls[name] = r.Repo
+		}
+	}
+	sort.Strings(names)
+	_ = os.MkdirAll(dir, 0o700)
+	for _, name := range names {
+		idx := byRepo[name]
+		versions, err := searchRepo(ctx, dir, name, urls[name])
+		for _, i := range idx {
+			if err != nil {
+				setLatest(&rels[i], "", err)
+				continue
+			}
+			v, ok := versions[rels[i].Chart]
+			if !ok {
+				setLatest(&rels[i], "", fmt.Errorf("chart %s not found in %s", rels[i].Chart, urls[name]))
+				continue
+			}
+			setLatest(&rels[i], v, nil)
+		}
+	}
+}
+
+func setLatest(r *Release, v string, err error) {
+	r.Latest, r.LatestErr = v, ""
+	if err != nil {
+		r.LatestErr = err.Error()
+	}
+}
+
+// searchRepo returns chart -> newest version for one repository (its index must be in the helm cache).
+func searchRepo(ctx context.Context, dir, name, url string) (map[string]string, error) {
+	if url == "" {
+		return nil, fmt.Errorf("no repo: URL for %s in helm.yaml", name)
+	}
+	cfg, err := yaml.Marshal(map[string]any{"apiVersion": "", "repositories": []map[string]string{{"name": name, "url": url}}})
+	if err != nil {
+		return nil, err
+	}
+	file := filepath.Join(dir, name+".yaml")
+	if err := os.WriteFile(file, cfg, 0o600); err != nil {
+		return nil, err
+	}
+	c, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	out, err := helmOutputEnv(c, []string{"HELM_REPOSITORY_CONFIG=" + file}, "search", "repo", name+"/", "-o", "json")
+	if err != nil {
+		return nil, err
+	}
+	var res []struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, err
+	}
+	m := map[string]string{}
+	for _, x := range res {
+		m[x.Name] = x.Version
+	}
+	return m, nil
 }
 
 // ManifestWorkloads lists the Deployments, StatefulSets and DaemonSets of a release manifest.

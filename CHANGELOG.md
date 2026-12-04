@@ -3,6 +3,13 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.12.2 — 2026-12-04
+
+- `--serve` no longer runs out of memory in a small pod: one helm process at a time (`helm get manifest`, version
+  lookups), chart repositories refreshed one by one (`helm repo update <name>`), and one `helm search repo <repo>/`
+  per repository with a repositories file that lists only that repository. The TUI keeps 6 parallel helm calls.
+- Chart 0.1.1: memory limit 512Mi (was 384Mi, the pod was OOMKilled), request 128Mi.
+
 ## 0.12.1 — 2026-12-04
 
 - Releases are built by [GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`): archives

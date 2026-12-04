@@ -26,8 +26,20 @@ type deployed struct {
 	Status     string `json:"status"`
 }
 
+// helmJobs is how many helm processes FillImages and FillLatest run at once. Each helm process takes ~150-200 MB
+// of memory: fine for the TUI on a workstation, too much for the --serve pod, which sets it to 1.
+var helmJobs = 6
+
 func helmOutput(ctx context.Context, args ...string) ([]byte, error) {
+	return helmOutputEnv(ctx, nil, args...)
+}
+
+// helmOutputEnv runs helm with extra environment variables (KEY=value) on top of the process environment.
+func helmOutputEnv(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "helm", args...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
@@ -72,7 +84,7 @@ var imageRe = regexp.MustCompile(`(?m)^\s*-?\s*image:\s*["']?([^"'\s]+)["']?`)
 // FillImages reads the container images and rollout risks of every installed release from its manifest.
 func FillImages(ctx context.Context, rels []Release) {
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 6)
+	sem := make(chan struct{}, helmJobs)
 	for i := range rels {
 		if rels[i].Installed == "" {
 			rels[i].Images, rels[i].Risks, rels[i].Workloads = nil, nil, nil
@@ -155,7 +167,7 @@ func LatestVersion(ctx context.Context, r Release) (string, error) {
 // FillLatest looks up latest versions in parallel.
 func FillLatest(ctx context.Context, rels []Release) {
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 6)
+	sem := make(chan struct{}, helmJobs)
 	for i := range rels {
 		wg.Add(1)
 		go func(i int) {
