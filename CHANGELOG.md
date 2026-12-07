@@ -3,6 +3,11 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.15.1 — 2026-12-07
+
+- README in Ukrainian (`README.uk.md`), language switch in all three; the install example uses the latest release,
+  v0.14.0 (it named v0.12.1).
+
 ## 0.15.0 — 2026-12-04
 
 - Status page: "updated" and "latest versions" are shown in the browser's time zone (a `<time datetime>` with the UTC

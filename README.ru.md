@@ -1,6 +1,6 @@
 # helm-menu
 
-[English](README.md) | **Русский**
+[English](README.md) | [Українська](README.uk.md) | **Русский**
 
 <p align="center">
   <a href="https://github.com/extoor/helm-menu/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/extoor/helm-menu/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -35,7 +35,7 @@
 и `SHA256SUMS`:
 
 ```bash
-v=0.12.1; f=helm-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
+v=0.14.0; f=helm-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
 curl -fLO https://github.com/extoor/helm-menu/releases/download/v$v/$f
 curl -fL https://github.com/extoor/helm-menu/releases/download/v$v/SHA256SUMS | grep " $f\$" | shasum -a 256 -c
 tar -xzf $f helm-menu && install -m 755 helm-menu ~/bin/helm-menu && rm helm-menu $f
