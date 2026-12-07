@@ -1,6 +1,7 @@
 # Container image (docker/Dockerfile), linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>.
 # Pushed from main and from version tags; pull requests only build it. A weekly run rebuilds it
-# so the image picks up the newest base image fixes. Docs, the chart and deploy/ build nothing.
+# so the image picks up the newest base image fixes. Docs, the chart, deploy/ and a VERSION /
+# CHANGELOG bump alone build nothing (a code change raises VERSION with it).
 name: images
 
 on:
@@ -11,7 +12,6 @@ on:
       - go.mod
       - go.sum
       - '*.go'
-      - VERSION
       - docker/**
       - .github/workflows/images.yml
   pull_request:

@@ -3,6 +3,14 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.15.2 — 2026-12-07
+
+- CI builds only from what changed: `images.yml` no longer follows `VERSION` (a version / changelog bump alone
+  builds no image; a code change raises VERSION with it), `ci.yml` runs on pushes that touch code, modules, the
+  chart or the workflow. The secrets scan, the binaries check and the VERSION / CHANGELOG check moved to
+  `checks.yml`, which runs on every push; gitleaks runs as its container (the action breaks on a push that starts at
+  the root commit).
+
 ## 0.15.1 — 2026-12-07
 
 - README in Ukrainian (`README.uk.md`), language switch in all three; the install example uses the latest release,

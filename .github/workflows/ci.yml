@@ -1,9 +1,19 @@
-# Checks on every push and pull request, plus a scan for secrets: the repository is public.
+# Code and chart checks: on pull requests, and on pushes that change code, modules, the chart or this
+# workflow (a docs-only push checks nothing here). The secrets scan and the VERSION / CHANGELOG check run
+# on every push: checks.yml.
 name: ci
 
 on:
   push:
     branches: [main]
+    paths:
+      - go.mod
+      - go.sum
+      - '**.go'
+      - Makefile
+      - docker/**
+      - deploy/helm/**
+      - .github/workflows/ci.yml
   pull_request:
   workflow_dispatch:
 
@@ -29,29 +39,6 @@ jobs:
       - run: go test -race ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-      # nothing built locally gets committed: a binary holds the builder's paths and user name
-      - name: no binaries or large files
-        run: |
-          bad=$(git ls-files -z | xargs -0 file --mime-type | grep -Ev ': +(text/|image/svg|application/json|inode/x-empty)' || true)
-          big=$(git ls-files -z | xargs -0 stat -c '%s %n' | awk '$1 > 1048576')
-          [ -z "$bad$big" ] || { printf '::error::binary or large files tracked:\n%s\n%s\n' "$bad" "$big"; exit 1; }
-      # every change raises VERSION and starts CHANGELOG.md with it
-      - name: VERSION and CHANGELOG
-        run: |
-          v=$(cat VERSION)
-          top=$(sed -n 's/^## \([0-9][^ ]*\) .*/\1/p' CHANGELOG.md | head -1)
-          [ "$top" = "$v" ] || { echo "::error::CHANGELOG.md starts with $top, VERSION is $v"; exit 1; }
-
-  secrets:
-    name: gitleaks (whole history)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   chart:
     name: helm lint, kubeconform
