@@ -44,6 +44,9 @@ metadata:
 spec:
   secretName: {{ .Values.ingressRoute.tls.secretName | default (printf "%s-tls" $name) }}
   dnsNames: [{{ .Values.ingressRoute.host | quote }}]
+  {{- with .Values.ingressRoute.tls.certManager.privateKey }}
+  privateKey: {{- toYaml . | nindent 4 }}
+  {{- end }}
   issuerRef: {{- toYaml .Values.ingressRoute.tls.certManager.issuerRef | nindent 4 }}
 {{- end }}
 {{- end }}

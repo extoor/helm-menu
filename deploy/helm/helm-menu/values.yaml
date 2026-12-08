@@ -78,6 +78,8 @@ ingressRoute:
     certManager:
       enabled: false
       issuerRef: { name: "", kind: ClusterIssuer }
+      # ECDSA P-256: smaller and cheaper TLS handshakes than RSA; a new key on every renewal. null = cert-manager default
+      privateKey: { algorithm: ECDSA, size: 256, rotationPolicy: Always }
 
 # NetworkPolicy: who may reach the page and where the pod may connect to.
 networkPolicy:

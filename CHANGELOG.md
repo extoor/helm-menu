@@ -3,6 +3,11 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.16.0 — 2026-12-09
+
+- Chart 0.5.0: the cert-manager `Certificate` takes `ingressRoute.tls.certManager.privateKey`, default ECDSA P-256
+  with `rotationPolicy: Always` (was the cert-manager default, RSA 2048); `null` keeps the cert-manager default.
+
 ## 0.15.2 — 2026-12-07
 
 - CI builds only from what changed: `images.yml` no longer follows `VERSION` (a version / changelog bump alone
