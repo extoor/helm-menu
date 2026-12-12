@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.17.1 — 2026-12-12
+
+- Dependencies: bubbles 1.0.1, bubbletea 1.3.11, lipgloss 1.1.1, x/ansi 0.12.0, termenv 0.16.0 (no behaviour change;
+  TUI checked by hand). CI: actions/setup-go v7, azure/setup-helm v5, docker/setup-buildx-action v4 (Node 24).
+  Chart 0.6.1 (appVersion only).
+
 ## 0.17.0 — 2026-12-12
 
 - Releases deployed by Argo CD: `argocd: {application: <file>}` in `helm.yaml`. The chart, its version and values
