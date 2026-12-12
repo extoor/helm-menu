@@ -127,6 +127,36 @@ releases:
 на кшталт `-slim` зберігаються, пониження не буває), показує diff і оновлює. Якщо відповісти `n` або запуск впаде,
 values-файл відновлюється.
 
+### Релізи, які розгортає Argo CD
+
+Реліз може розгортати Application [Argo CD](https://argo-cd.readthedocs.io/) замість `helm upgrade` — наприклад, щоб
+нові образи викочував сам Argo CD Image Updater, а chart і кроки `pre` / `post` і далі оновлював helm-menu:
+
+```yaml
+releases:
+  - name: traefik
+    namespace: traefik
+    chart: traefik/traefik
+    repo: https://traefik.github.io/charts
+    version: 43.1.0
+    argocd:
+      application: argocd-application.yaml   # маніфест Application у теці (одне джерело — Helm chart)
+      wait: true                             # чекати Synced + Healthy на новій версії (типово true)
+    pre:
+      - name: CRDs
+        run: helm show crds "$HELM_MENU_CHART" --version "$HELM_MENU_VERSION" | kubectl apply --server-side -f -
+```
+
+Версія chart, values (`valuesObject`) і політика синхронізації живуть в Application; файли `values` не
+використовуються. Запуск створює закриту копію маніфесту з `targetRevision` цільової версії (поруч із журналом
+запуску), показує `kubectl diff --server-side`, після `y` застосовує її через `kubectl apply --server-side
+--field-manager=helm-menu` (поля, якими володіють інші, наприклад параметри helm від Image Updater, лишаються) і чекає,
+поки Argo CD покаже цю версію, `Synced` і `Healthy` (`timeout`, типово 15m; без `syncPolicy.automated` очікування
+пропускається). Після успішного запуску оновлюються і `version:` у `helm.yaml`, і `targetRevision` у маніфесті:
+закомітьте їх. Список показує стан Application: встановлену версію, `deployed` при Synced і Healthy, інакше
+`argocd <sync>/<health>`, його образи й навантаження. `--serve` потрібен доступ на читання до
+`applications.argoproj.io` (у ClusterRole chart він є).
+
 ## Сторінка статусу (`--serve`)
 
 ```bash

@@ -125,6 +125,37 @@ the running app. *Details* marks such an image with ⚠, and the menu offers *Ap
 it bumps that one `tag:` line to the chart's app version (suffixes such as `-slim` kept, never a downgrade), shows the
 diff and upgrades. If you answer `n` or the run fails, the values file is restored.
 
+### Releases deployed by Argo CD
+
+A release can be deployed by an [Argo CD](https://argo-cd.readthedocs.io/) Application instead of `helm upgrade`, e.g.
+so that Argo CD Image Updater rolls out new images by itself, while helm-menu still upgrades the chart and runs the
+`pre` / `post` steps:
+
+```yaml
+releases:
+  - name: traefik
+    namespace: traefik
+    chart: traefik/traefik
+    repo: https://traefik.github.io/charts
+    version: 43.1.0
+    argocd:
+      application: argocd-application.yaml   # Application manifest in the folder (one Helm chart source)
+      wait: true                             # wait for Synced + Healthy at the new version (default true)
+    pre:
+      - name: CRDs
+        run: helm show crds "$HELM_MENU_CHART" --version "$HELM_MENU_VERSION" | kubectl apply --server-side -f -
+```
+
+The chart version, values (`valuesObject`) and sync policy live in the Application; `values` files are not used.
+A run renders a private copy of the manifest with `targetRevision` set to the target version (next to the run log),
+shows `kubectl diff --server-side`, and after `y` applies it with `kubectl apply --server-side
+--field-manager=helm-menu` (fields that others own, such as the Image Updater's helm parameters, stay) and waits until
+Argo CD reports that version, `Synced` and `Healthy` (`timeout`, default 15m; skipped without `syncPolicy.automated`).
+After a successful run both `version:` in `helm.yaml` and `targetRevision` in the manifest are updated: commit them.
+The list shows the state of the Application: installed version, `deployed` when synced and healthy, else
+`argocd <sync>/<health>`, its images and workloads. `--serve` needs read access to `applications.argoproj.io`
+(the chart's ClusterRole has it).
+
 ## Status page (`--serve`)
 
 ```bash
