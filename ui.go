@@ -657,7 +657,15 @@ func (m model) viewMain() string {
 			lat = errStyle.Render(r.LatestErr)
 		}
 		row("latest", lat)
-		row("values", textStyle.Render(strings.Join(r.Values, ", ")))
+		if r.IsArgoCD() {
+			sync := "syncs by itself"
+			if !r.ArgoAutomated {
+				sync = "no automated sync: run sync in Argo CD"
+			}
+			row("argocd", textStyle.Render(fmt.Sprintf("Application %s/%s (%s), %s", r.ArgoNamespace, r.ArgoName, r.ArgoCD.Application, sync)))
+		} else {
+			row("values", textStyle.Render(strings.Join(r.Values, ", ")))
+		}
 		hookNames := func(hs []Hook) string {
 			if len(hs) == 0 {
 				return dimStyle.Render("—")
@@ -677,7 +685,11 @@ func (m model) viewMain() string {
 		if v == "" {
 			v = r.Latest
 		}
-		row("command", dimStyle.Render("helm "+strings.Join(UpgradeArgs(r, v), " ")))
+		if r.IsArgoCD() {
+			row("command", dimStyle.Render("kubectl "+strings.Join(argoApplyArgs(r.ArgoCD.Application), " ")+"  (targetRevision "+dash(v)+")"))
+		} else {
+			row("command", dimStyle.Render("helm "+strings.Join(UpgradeArgs(r, v), " ")))
+		}
 	}
 	details := panel("Details", db.String(), rightW, detailH, m.drag == dragDetailSplit || m.drag == dragListSplit)
 
@@ -783,7 +795,8 @@ const (
 
 type stage struct {
 	name    string
-	args    []string     // helm args
+	args    []string     // helm args (or args of cmd)
+	cmd     string       // program for args; "" = helm
 	shell   string       // or a shell command (sh -c) run in the folder
 	diff    bool         // preview stage: exit code 1 means "has changes", not a failure
 	fn      func() error // or an in-process step (e.g. edit a values file)
@@ -845,7 +858,9 @@ func newRunState(r Release, a action, hasDiff bool, logDir string, w, h int) (*r
 			st = append(st, stage{name: "diff pre: " + h.Name, shell: h.Diff, diff: true})
 		}
 	}
-	if hasDiff {
+	if r.IsArgoCD() {
+		st = append(st, argoStages(r, a, strings.TrimSuffix(logPath, ".log")+"-application.yaml")...)
+	} else if hasDiff {
 		st = append(st, stage{name: "diff helm", args: DiffArgs(r, a.version), diff: true})
 	} else {
 		st = append(st, stage{name: "diff helm", note: "helm-diff not installed", state: stSkip})
@@ -863,13 +878,21 @@ func newRunState(r Release, a action, hasDiff bool, logDir string, w, h int) (*r
 				st = append(st, stage{name: "pre: " + h.Name, shell: h.Run, gate: gate()})
 			}
 		}
-		st = append(st, stage{name: "upgrade --install --wait", args: UpgradeArgs(r, a.version), gate: gate()})
+		if r.IsArgoCD() {
+			st = append(st, argoRunStages(r, a, strings.TrimSuffix(logPath, ".log")+"-application.yaml", gate())...)
+		} else {
+			st = append(st, stage{name: "upgrade --install --wait", args: UpgradeArgs(r, a.version), gate: gate()})
+		}
 		for _, h := range r.Post {
 			if h.Run != "" {
 				st = append(st, stage{name: "post: " + h.Name, shell: h.Run})
 			}
 		}
-		st = append(st, stage{name: "status", args: []string{"status", r.Name, "-n", r.Namespace}})
+		if r.IsArgoCD() {
+			st = append(st, stage{name: "status", cmd: "kubectl", args: []string{"-n", r.ArgoNamespace, "get", "applications.argoproj.io", r.ArgoName, "-o", "wide"}})
+		} else {
+			st = append(st, stage{name: "status", args: []string{"status", r.Name, "-n", r.Namespace}})
+		}
 	}
 	rs := &runState{rel: r, act: a, stages: st, cur: -1, started: time.Now(), logFile: f, logPath: logPath, follow: true,
 		bar: progress.New(progress.WithGradient("#7aa2f7", "#bb9af7"), progress.WithoutPercentage())}
@@ -989,7 +1012,11 @@ func (rs *runState) startNext() tea.Cmd {
 				return nil
 			}
 			s.state = stOK
-			rs.addLine(okStyle.Render("✓ " + s.name + "  (" + rs.tag.File + ")"))
+			if rs.tag != nil {
+				rs.addLine(okStyle.Render("✓ " + s.name + "  (" + rs.tag.File + ")"))
+			} else {
+				rs.addLine(okStyle.Render("✓ " + s.name))
+			}
 			continue
 		}
 		if s.gate {
@@ -1016,6 +1043,9 @@ func cmdline(s stage) string {
 	if s.shell != "" {
 		return s.shell
 	}
+	if s.cmd != "" {
+		return s.cmd + " " + strings.Join(s.args, " ")
+	}
 	return "helm " + strings.Join(s.args, " ")
 }
 
@@ -1030,6 +1060,9 @@ func (rs *runState) start(s *stage) tea.Cmd {
 	rs.ch = make(chan string, 256)
 	rs.done = make(chan error, 1)
 	name, args := "helm", s.args
+	if s.cmd != "" {
+		name = s.cmd
+	}
 	var env []string
 	if s.shell != "" {
 		name, args = "sh", []string{"-c", "set -o pipefail 2>/dev/null; " + s.shell}
@@ -1131,6 +1164,15 @@ func (rs *runState) finish() {
 			rs.addLine(errStyle.Render(fmt.Sprintf("could not update %s/%s: %v — set version: %s by hand", rs.rel.Folder, DescriptorFile, err, rs.act.version)))
 		} else {
 			rs.addLine(okStyle.Render(fmt.Sprintf("%s/%s: version %s → %s (commit it)", rs.rel.Folder, DescriptorFile, dash(rs.rel.Version), rs.act.version)))
+		}
+	}
+	if v := argoTarget(rs.rel, rs.act); rs.rel.IsArgoCD() && v != "" && !rs.act.diffOnly {
+		changed, err := pinTargetRevisionIfNeeded(rs.rel.ArgoFile(), v)
+		switch {
+		case err != nil:
+			rs.addLine(errStyle.Render(fmt.Sprintf("could not update %s/%s: %v — set targetRevision: %s by hand", rs.rel.Folder, rs.rel.ArgoCD.Application, err, v)))
+		case changed:
+			rs.addLine(okStyle.Render(fmt.Sprintf("%s/%s: targetRevision → %s (commit it)", rs.rel.Folder, rs.rel.ArgoCD.Application, v)))
 		}
 	}
 }

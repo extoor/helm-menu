@@ -68,6 +68,7 @@ func FillInstalled(ctx context.Context, rels []Release) error {
 		rels[i].AppVersion = d.AppVersion
 		rels[i].Status = d.Status
 	}
+	fillArgoCD(ctx, rels)
 	return nil
 }
 
@@ -80,6 +81,9 @@ func FillImages(ctx context.Context, rels []Release) {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, helmJobs)
 	for i := range rels {
+		if rels[i].IsArgoCD() {
+			continue // images and workloads come from the Application (fillArgoCD)
+		}
 		if rels[i].Installed == "" {
 			rels[i].Images, rels[i].Risks, rels[i].Workloads = nil, nil, nil
 			continue

@@ -3,6 +3,21 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.17.0 — 2026-12-12
+
+- Releases deployed by Argo CD: `argocd: {application: <file>}` in `helm.yaml`. The chart, its version and values
+  live in that Application manifest; a run renders a private copy with `targetRevision` set to the target version,
+  diffs it (`kubectl diff --server-side`), applies it after `y` (`kubectl apply --server-side
+  --field-manager=helm-menu`, so the helm parameters written by Argo CD Image Updater stay) and waits until Argo CD
+  reports that version, Synced and Healthy. After a successful run `version:` in `helm.yaml` and `targetRevision` in
+  the manifest are updated. `pre` / `post` steps run as before.
+- The list, details and the status page show such a release from its Application: installed version, `deployed`
+  when synced and healthy (else `argocd <sync>/<health>`), images and workloads.
+- Chart 0.6.0: the ClusterRole may read `applications.argoproj.io`.
+- A finished in-process step no longer assumes a values-file change (no crash on steps without one).
+- Go 1.27.5 (`toolchain` in go.mod; fixes GO-2026-7038 / 7049 / 7051 / 7052 in net/http and encoding/json); the build
+  images (`golang:1.27.5-alpine`, `alpine:3.25`, distroless `static-debian13:nonroot`) are pinned by digest.
+
 ## 0.16.0 — 2026-12-09
 
 - Chart 0.5.0: the cert-manager `Certificate` takes `ingressRoute.tls.certManager.privateKey`, default ECDSA P-256

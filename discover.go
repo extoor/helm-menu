@@ -33,6 +33,8 @@ type ReleaseSpec struct {
 	Timeout         string   `yaml:"timeout"`
 	Pre             []Hook   `yaml:"pre"`  // shell steps before helm (secrets, CNPG, CRDs…)
 	Post            []Hook   `yaml:"post"` // shell steps after helm
+	// ArgoCD: the release is deployed by this Argo CD Application instead of helm (argocd.go)
+	ArgoCD *ArgoCDSpec `yaml:"argocd"`
 }
 
 // Hook is a shell step run in the release folder (sh -c).
@@ -56,6 +58,10 @@ type Release struct {
 	Images     []string   // container images in the deployed manifest
 	Risks      []string   // e.g. RollingUpdate + ReadWriteOnce PVC (rollout deadlock)
 	Workloads  []Workload // Deployments / StatefulSets / DaemonSets of the deployed manifest
+
+	ArgoName      string // Argo CD releases: Application name and namespace (from the manifest)
+	ArgoNamespace string
+	ArgoAutomated bool // the Application syncs by itself (syncPolicy.automated)
 }
 
 // Workload is a controller of pods created by a release, with its readiness (filled by --serve).
@@ -238,15 +244,21 @@ func loadDescriptor(dir, folder, path string) ([]Release, error) {
 		if s.Name == "" || s.Namespace == "" || s.Chart == "" {
 			return nil, fmt.Errorf("%s/%s: release #%d needs name, namespace and chart", folder, DescriptorFile, i+1)
 		}
-		if len(s.Values) == 0 {
-			s.Values = valuesFiles(dir)
+		if len(s.Values) == 0 && s.ArgoCD == nil {
+			s.Values = valuesFiles(dir) // an Argo CD release keeps its values in the Application
 		}
 		for j, h := range append(append([]Hook{}, s.Pre...), s.Post...) {
 			if strings.TrimSpace(h.Run) == "" && strings.TrimSpace(h.Diff) == "" {
 				return nil, fmt.Errorf("%s/%s: release %s hook #%d has neither run nor diff", folder, DescriptorFile, s.Name, j+1)
 			}
 		}
-		out = append(out, Release{ReleaseSpec: s, Folder: folder, Dir: dir})
+		rel := Release{ReleaseSpec: s, Folder: folder, Dir: dir}
+		if s.ArgoCD != nil {
+			if err := loadArgoCD(&rel); err != nil {
+				return nil, fmt.Errorf("%s/%s: release %s: %w", folder, DescriptorFile, s.Name, err)
+			}
+		}
+		out = append(out, rel)
 	}
 	return out, nil
 }
