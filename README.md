@@ -183,8 +183,9 @@ HELM_MENU_FORGEJO_TOKEN=<token> helm-menu --serve :8080 \
 | `--forgejo-path` | | folder inside the repository that holds the release folders |
 | `--forgejo-dir` | `$TMPDIR/helm-menu-forgejo` | where the downloaded `helm.yaml` files go |
 
-With `--forgejo` only the `helm.yaml` files are downloaded (values files are listed by name, never downloaded), and only
-when the branch moves to a new commit. If the API is down, the page keeps the last copy and lists the error.
+With `--forgejo` only the `helm.yaml` files are downloaded, plus the Argo CD Application manifest a release names in
+`argocd.application`. Values files are listed by name and never downloaded. Files are downloaded only when the branch
+moves to a new commit. If the API is down, the page keeps the last copy and lists the error.
 The chart repositories come from the `repo:` field of each release (`helm repo add --force-update`).
 
 ### In the cluster
