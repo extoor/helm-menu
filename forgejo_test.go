@@ -185,3 +185,50 @@ func TestNewForgejoSourceTokenTrimmed(t *testing.T) {
 		t.Errorf("token %q, %v", src.Token, err)
 	}
 }
+
+// A release deployed by Argo CD needs its Application manifest in the mirror too (the status page read
+// "argocd.application: open …/current/addons/traefik/argocd-application.yaml: no such file").
+func TestForgejoSyncArgoCD(t *testing.T) {
+	sha := strings.Repeat("3", 40)
+	bad := strings.Replace(testHelmYAML, "argocd-application.yaml", "../escape.yaml", 1)
+	fake := &fakeForgejo{sha: sha, token: "t0ken", pageLen: 100, files: map[string]string{
+		"addons/traefik/helm.yaml":               testHelmYAML,
+		"addons/traefik/argocd-application.yaml": testApp,
+		"addons/traefik/values.yml":              "password: never-downloaded",
+		"addons/other/helm.yaml":                 strings.Replace(bad, "name: traefik", "name: other", 1),
+		"addons/escape.yaml":                     "never downloaded",
+		"addons/missing/helm.yaml":               strings.Replace(testHelmYAML, "name: traefik", "name: missing", 1),
+	}}
+	ts := httptest.NewServer(fake)
+	defer ts.Close()
+	src, err := NewForgejoSource(ts.URL, "org/infra", "main", "", "t0ken", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if fake.raws != 4 {
+		t.Errorf("downloads = %d, want 3 helm.yaml + 1 Application", fake.raws)
+	}
+	if b, err := os.ReadFile(filepath.Join(src.Root(), "addons", "traefik", "argocd-application.yaml")); err != nil || string(b) != testApp {
+		t.Errorf("Application manifest not mirrored: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(src.Root(), "addons", "escape.yaml")); !os.IsNotExist(err) {
+		t.Errorf("a path out of the folder was downloaded: %v", err)
+	}
+	rels, _, errs := Discover(src.Root())
+	var traefik *Release
+	for i := range rels {
+		if rels[i].Name == "traefik" {
+			traefik = &rels[i]
+		}
+	}
+	if traefik == nil || traefik.ArgoName == "" {
+		t.Fatalf("traefik from its Application: %+v (errors %v)", traefik, errs)
+	}
+	// the broken ones are still reported, as for a local checkout
+	if len(errs) != 2 {
+		t.Errorf("errors = %v, want the escaping path and the missing manifest", errs)
+	}
+}

@@ -1,8 +1,9 @@
 package main
 
 // The release descriptions can come from a Forgejo (or Gitea) repository through its API instead of a local
-// checkout: only <folder>/helm.yaml and <group>/<folder>/helm.yaml are downloaded (values files are listed, not
-// downloaded: --serve needs only their names). Each commit goes to its own folder <dir>/<sha>; <dir>/current
+// checkout: only <folder>/helm.yaml and <group>/<folder>/helm.yaml are downloaded, plus the Argo CD Application
+// manifest a release names in argocd.application (values files are listed, not downloaded: --serve needs only their
+// names). Each commit goes to its own folder <dir>/<sha>; <dir>/current
 // points at the newest one, so the page can show the commit.
 
 import (
@@ -17,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // EnvForgejoToken holds the API token (scope read:repository) for --forgejo.
@@ -192,16 +195,31 @@ func (f *ForgejoSource) Sync(ctx context.Context) (string, error) {
 		return f.last, err
 	}
 	defer os.RemoveAll(tmp) // left only on failure: a finished copy is renamed away
-	for _, p := range descs {
+	inTree := make(map[string]bool, len(files))
+	for _, p := range files {
+		inTree[p] = true
+	}
+	download := func(p string) ([]byte, error) {
 		var segs []string
 		for _, s := range strings.Split(p, "/") {
 			segs = append(segs, url.PathEscape(s))
 		}
 		body, err := f.get(ctx, f.api("raw/"+strings.Join(segs, "/")+"?ref="+sha))
 		if err != nil {
+			return nil, err
+		}
+		return body, writeMirror(tmp, p, body)
+	}
+	var apps []string
+	for _, p := range descs {
+		body, err := download(p)
+		if err != nil {
 			return f.last, err
 		}
-		if err := writeMirror(tmp, p, body); err != nil {
+		apps = append(apps, argoManifests(p, body, inTree)...)
+	}
+	for _, p := range apps {
+		if _, err := download(p); err != nil {
 			return f.last, err
 		}
 	}
@@ -228,9 +246,38 @@ func (f *ForgejoSource) Sync(ctx context.Context) (string, error) {
 		_ = os.RemoveAll(filepath.Join(f.Dir, f.last))
 	}
 	lg("forgejo").Info("synced", "repo", f.Owner+"/"+f.Repo, "ref", f.Ref, "path", f.Path, "commit", short(sha),
-		"previous", short(f.last), "descriptors", len(descs), "values", len(vals), "duration", time.Since(start).Round(time.Millisecond))
+		"previous", short(f.last), "descriptors", len(descs), "applications", len(apps), "values", len(vals), "duration", time.Since(start).Round(time.Millisecond))
 	f.last = sha
 	return sha, nil
+}
+
+// argoManifests lists the Argo CD Application manifests the releases of one helm.yaml name (argocd.application),
+// as repository paths. Only a plain file name in the same folder that exists in the commit; anything else is left
+// out here and reported by Discover (loadArgoCD), as for a local checkout. A helm.yaml that does not parse is left
+// to Discover too.
+func argoManifests(desc string, body []byte, inTree map[string]bool) []string {
+	var d Descriptor
+	if yaml.Unmarshal(body, &d) != nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, r := range d.Releases {
+		if r.ArgoCD == nil {
+			continue
+		}
+		a := r.ArgoCD.Application
+		if a == "" || strings.Contains(a, "..") || strings.HasPrefix(a, "/") || strings.Contains(a, "\\") {
+			continue
+		}
+		p := path.Join(path.Dir(desc), a)
+		if !inTree[p] || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out
 }
 
 func short(sha string) string {

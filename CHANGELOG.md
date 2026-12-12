@@ -3,6 +3,13 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`helm-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.17.2 — 2026-12-12
+
+- Fix: with `--forgejo`, a release deployed by Argo CD failed with "argocd.application: open
+  …/current/<folder>/argocd-application.yaml: no such file". The Forgejo mirror downloaded only `helm.yaml`. It now
+  also downloads the Application manifest that `argocd.application` names. Only a file in the same folder that exists
+  in the commit is downloaded; anything else is still reported by the list as before. Chart 0.6.2 (appVersion only).
+
 ## 0.17.1 — 2026-12-12
 
 - Dependencies: bubbles 1.0.1, bubbletea 1.3.11, lipgloss 1.1.1, x/ansi 0.12.0, termenv 0.16.0 (no behaviour change;
